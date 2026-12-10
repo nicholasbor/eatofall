@@ -1,1 +1,13 @@
 # eatofall
+
+EATOFALL (placeholder name) is an Android app that turns body metrics and a goal into a safe daily calorie and macro target, then plans a day of meals from your pantry. See `CLAUDE.md` and `docs/` for the full spec.
+
+## Run the app
+
+```bash
+cd app
+npm install
+npm start          # then scan the QR code with Expo Go on your phone
+npm test           # unit tests
+npm run typecheck  # TypeScript check
+```

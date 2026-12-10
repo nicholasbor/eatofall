@@ -1,0 +1,47 @@
+# EATOFALL
+
+EATOFALL (placeholder name) is an Android app (APK, sideloaded onto Samsung phones) for 2 users. It turns body metrics and a goal into a safe daily calorie and macro target, then generates a day of meals from the ingredients in the user's pantry that hits that target.
+
+## Where the details live
+
+Read the relevant doc before working on an area:
+
+| Doc | Covers |
+| --- | --- |
+| `docs/product-spec.md` | Goals, users, features by phase, screens, dietary preferences, batch cooking |
+| `docs/calorie-logic.md` | BMR/TDEE formulas, goal types, safe calorie range, validation rules, macros |
+| `docs/recipe-generation.md` | AI flow, JSON contract, portion scaling, servings, nutrition data, ingredient matching, licences |
+| `docs/architecture.md` | Tech stack, architecture, migration rules, costs |
+| `docs/data-model.md` | Postgres tables |
+| `docs/build-plan.md` | Milestones and current status |
+| `docs/decisions.md` | Decision log (add a row for every new decision) |
+
+## Tech stack
+
+- **App:** Expo (React Native) + TypeScript, Android only for now
+- **Backend now:** Supabase (Postgres, Auth for login only, Edge Functions in TypeScript/Deno)
+- **Backend later:** FastAPI (Python) + Postgres in Docker on a ~US$5/month Lightsail server
+- **AI:** Claude API, Haiku-tier model, called only from the backend
+- **Nutrition data:** FSANZ Australian Food Composition Database + Open Food Facts
+
+## Hard rules
+
+1. **The AI never does arithmetic.** The LLM writes recipes as JSON with ingredient amounts in grams. Calories and macros are always calculated in our code from the nutrition database. Never show the model's own nutrition numbers.
+2. **Safety guardrails are blocks, not warnings.** Calorie targets must stay inside the safe range in `docs/calorie-logic.md`. Users must be 18+, and goal BMI must be ≥ 18.5. Do not weaken these checks.
+3. **The app never queries database tables directly.** Every backend call goes through endpoints (e.g. `POST /generate-meals`), and every call lives in one module: `app/src/api.ts`. No Supabase SDK imports anywhere else.
+4. **The API key never ships in the APK.** LLM calls happen only on the backend.
+5. **Schema changes are SQL migration files** in the repo, never edits made only in the Supabase dashboard.
+6. **Business logic lives in plain, testable functions** (calorie calculator, portion scaling, ingredient matching, unit conversion), separate from framework code. Write unit tests for them.
+7. **Store everything in metric.** Convert to imperial only for display.
+8. **Dietary exclusions are enforced in code.** Reject any generated recipe that contains an excluded ingredient or group, whatever the prompt said.
+
+## Conventions
+
+- TypeScript strict mode in both the app and the Edge Functions
+- Units in names: `weight_kg`, `height_cm`, `kcal_per_100g`
+- Calorie target accuracy: ±5% for calories (hard), ±10% for each macro (soft)
+- Australian English in UI text; Australian supermarket products (Woolworths, Coles)
+
+## The developer
+
+Software engineer with a strong Oracle SQL / PL/SQL background, new to TypeScript, React Native and mobile development, and interested in data engineering. Explain React/TypeScript concepts briefly when introducing them. SQL can be written at an advanced level.

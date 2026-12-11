@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChipGroup, type ChipOption } from '../components/ChipGroup';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { TextField } from '../components/TextField';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { checkCustomTarget, customFormFrom, refillCarbs, type CustomForm } from '../logic/customTarget';
 import type { ActivityLevel, Sex } from '../logic/energy';
 import { defaultMacros, type Macros } from '../logic/macros';
@@ -154,7 +155,10 @@ export function ProfileScreen() {
       ]}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.headline}>Your profile</Text>
+      <View style={styles.header}>
+        <Text style={styles.headline}>Your profile</Text>
+        <ThemeToggle />
+      </View>
 
       <View style={styles.card}>
         <Text style={styles.title}>About you</Text>
@@ -367,6 +371,7 @@ function makeStyles({ colors, typography, spacing, radius, touchTarget }: Theme)
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     content: { paddingHorizontal: spacing.xl, gap: spacing.xl },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     headline: { ...typography.headline, color: colors.onBackground },
     card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl, gap: spacing.lg },
     suggestion: {

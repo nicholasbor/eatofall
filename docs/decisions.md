@@ -33,3 +33,6 @@ Newest first. Add a row for every new decision.
 | 11 Dec 2026 | Recomposition suggests 10% below TDEE (middle of 5–15%); maintenance suggests TDEE | A sensible default the user can change within the band |
 | 11 Dec 2026 | Default macros: protein 2.0 g/kg (lose fat), 2.2 (recomposition), 1.6 (maintenance); fat 25% of calories; carbs the rest | Inside the doc's ranges; higher protein in a deficit helps keep muscle |
 | 11 Dec 2026 | Calculator functions take today's date as a 'YYYY-MM-DD' input instead of reading the clock | Tests give the same answer every day; no time-zone surprises |
+| 11 Dec 2026 | Until M4, the profile is saved on the phone with AsyncStorage (`app/src/storage/profileStorage.ts`) | M1 runs with no backend; only one file changes when it moves behind `api.ts` |
+| 11 Dec 2026 | Profile stores date of birth, not age; dates are typed as DD/MM/YYYY | Age stays right as birthdays pass; a date picker can come later |
+| 11 Dec 2026 | Screen tests use React Native Testing Library | Checks blocks and saving without a phone |

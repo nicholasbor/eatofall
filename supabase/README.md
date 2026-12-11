@@ -33,11 +33,13 @@ from match_ingredient('2 chicken thighs');
 
 ### 1. Database
 
-In the SQL editor, run these two files the same way as above:
+In the SQL editor, run these files the same way as above:
 
 1. `migrations/20261211120000_meal_generation.sql`
 2. `migrations/20261211130000_table_grants.sql` (table rights for the API roles; newer Supabase projects don't grant them automatically)
-3. `tests/meal_generation_tests.sql`: should say **All meal generation tests passed**
+3. `migrations/20261211140000_extra_foods.sql` (lets the foods table hold foods FSANZ doesn't have)
+4. `seed/extra_foods.sql`: should say **Extra foods loaded: 1** (dragon fruit)
+5. `tests/meal_generation_tests.sql`: should say **All meal generation tests passed**
 
 ### 2. Claude API key and spending cap
 
@@ -93,6 +95,10 @@ npm run build-sql -- "/path/to/AFCD Release 3 - Nutrient profiles.xlsx"
 ```
 
 That rewrites `seed/fsanz_foods.sql`. Run it again in the SQL editor: existing foods are updated, new ones added. Then run the two test files.
+
+## Adding a food FSANZ doesn't have
+
+Add a row to `seed/extra_foods.sql` with the next `X000n` key, values per 100 g from a trusted food composition table (write the source in a comment, and use available carbohydrate: total minus fibre), plus its everyday names as aliases. Then run the file again in the SQL editor.
 
 ## Changing food group tags
 

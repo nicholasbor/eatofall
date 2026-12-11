@@ -32,7 +32,7 @@ Deno.test("a good meal passes, linked to its foods", async () => {
 
 Deno.test("ingredients outside the pantry are rejected", async () => {
   const r = checkMeal(
-    meal({ ingredients: [{ name: "rolled oats", grams: 60 }, { name: "honey", grams: 20 }] }),
+    meal({ name: "Oats with honey", ingredients: [{ name: "rolled oats", grams: 60 }, { name: "honey", grams: 20 }] }),
     await offerFor(),
     NO_PREFS,
   );
@@ -57,7 +57,7 @@ Deno.test("excluded ingredients are rejected even if the AI uses them", async ()
 Deno.test("excluded items never reach the allowed list", async () => {
   const prefs = { ...NO_PREFS, exclude_food: ["egg"] };
   const offer = await offerFor(prefs);
-  const r = checkMeal(meal({ ingredients: [{ name: "eggs", grams: 100 }] }), offer, prefs);
+  const r = checkMeal(meal({ name: "Scrambled eggs", ingredients: [{ name: "eggs", grams: 100 }] }), offer, prefs);
   assert(!r.ok);
   assertEquals(r.problems, ['"eggs" is not one of the allowed ingredients']);
 });
@@ -98,4 +98,24 @@ Deno.test("assignMeals pairs meals with slots and reports missing ones", () => {
     ["snack 1", "A"],
   ]);
   assertEquals(missing.map(slotKey), ["lunch", "snack 2"]);
+});
+
+Deno.test("a name that promises a food the meal doesn't use is rejected", async () => {
+  const r = checkMeal(meal({ name: "Greek yoghurt and banana oats" }), await offerFor(), NO_PREFS);
+  assert(!r.ok);
+  assertEquals(r.problems, [`the meal's name mentions "greek yoghurt" but the ingredients don't include it`]);
+});
+
+Deno.test("name check: plurals, partial names and non-pantry words are fine", async () => {
+  // "Bananas" matches "banana"; "oat" matches the ingredient "Rolled Oats";
+  // "porridge" isn't a pantry item, so it isn't checked
+  const r = checkMeal(meal({ name: "Banana oat porridge" }), await offerFor(), NO_PREFS);
+  assert(r.ok);
+});
+
+Deno.test("name check covers pantry items that were left out", async () => {
+  const prefs = { ...NO_PREFS, exclude_food: ["egg"] };
+  const r = checkMeal(meal({ name: "Eggs with banana oats" }), await offerFor(prefs), prefs);
+  assert(!r.ok);
+  assertEquals(r.problems, [`the meal's name mentions "eggs" but the ingredients don't include it`]);
 });

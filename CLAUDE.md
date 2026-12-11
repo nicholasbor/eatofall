@@ -15,6 +15,8 @@ Read the relevant doc before working on an area:
 | `docs/data-model.md` | Postgres tables |
 | `docs/build-plan.md` | Milestones and current status |
 | `docs/decisions.md` | Decision log (add a row for every new decision) |
+| `PRODUCT.md` | Product context for design work (users, purpose, accessibility) |
+| `DESIGN.md` | Visual design system: palette, type, spacing, components. Values live in `app/src/theme/tokens.ts` |
 
 ## Tech stack
 
@@ -37,6 +39,8 @@ Read the relevant doc before working on an area:
 
 ## Conventions
 
+- **UI styling:** take every colour, font, size, radius and spacing value from `app/src/theme` (`useTheme()`); never hard-code them in screens. Light and dark mode are both required.
+- **Design skill:** Impeccable is installed in `.claude/skills/impeccable` with no hooks. Run it only when Nick asks (`/impeccable shape|critique|polish …`). Telemetry is off in `.impeccable/config.json`.
 - TypeScript strict mode in both the app and the Edge Functions
 - Units in names: `weight_kg`, `height_cm`, `kcal_per_100g`
 - Calorie target accuracy: ±5% for calories (hard), ±10% for each macro (soft)

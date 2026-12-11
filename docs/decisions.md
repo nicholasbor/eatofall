@@ -4,6 +4,9 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 11 Dec 2026 | Impeccable design skill installed in the repo only, no auto-check hook, telemetry off | Design help on request without slowing every edit; no usage data sent |
+| 11 Dec 2026 | Palette "Slate & sage" (#4A6580 / #8FAE9A), font Plus Jakarta Sans, light + dark mode following the system | Calm, readable and food-friendly; "Dusty blue & sand" and "Deep navy & mist" kept in DESIGN.md to try later |
+| 11 Dec 2026 | All styling values come from one theme module (`app/src/theme`), with WCAG AA contrast checked by unit tests | Swap colours or fonts in one place without breaking readability |
 | 10 Dec 2026 | App scaffolded in `app/` from Expo's blank TypeScript template (SDK 58), with Jest via `jest-expo` | Smallest starting point to learn from; unit tests ready for the M1 calorie logic |
 | 10 Dec 2026 | Move the project into Claude Code with Markdown docs | Spec lives next to the code |
 | 10 Dec 2026 | Placeholder app name: EATOFALL | Lets work continue; final name still open |

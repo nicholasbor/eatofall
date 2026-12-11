@@ -9,7 +9,7 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 3. Any remaining slots go to the LLM (Haiku tier) as JSON, with every ingredient in grams and only pantry ingredients allowed (plus basics like salt, pepper, water). Excluded ingredients and groups are never offered; liked cuisines are favoured, disliked ones avoided.
 4. The backend validates the JSON. If it's malformed, uses ingredients the user doesn't have, or contains an excluded ingredient, it retries once.
 5. Each ingredient is matched to a row in the nutrition database, and real calories and macros are calculated.
-6. Portions are scaled so the day lands within ±5% of the calorie target and about ±10% of each macro.
+6. Portions are scaled so the day lands within ±5% of the calorie target and within ±5% of each macro (hard). A day still outside ±5% on a macro gets one more AI call, told which way it was off; then it is refused.
 7. The backend returns the meals with calculated nutrition per serving.
 
 ## Request (M3)
@@ -27,7 +27,7 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 }
 ```
 
-`kcal` must be 1,200–6,000 and `4P + 9F + 4C` within ±5% of it. Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `warnings` for macros more than ±10% off, `flags` for pantry items left out); 400 bad request; 422 when no valid plan could be made (with `problems`); 429 over the daily limit. Saved recipes are not reused yet (step 2 comes with M4).
+`kcal` must be 1,200–6,000 and `4P + 9F + 4C` within ±5% of it. Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `flags` for pantry items left out); 400 bad request; 422 when no valid plan could be made (with `problems`); 429 over the daily limit. Saved recipes are not reused yet (step 2 comes with M4).
 
 ## JSON contract
 
@@ -57,7 +57,7 @@ Validate with a schema (e.g. zod) before using it.
 
 Scale each meal by `target ÷ calculated calories`, round to sensible amounts (5 g steps, whole eggs), and recalculate. If a meal needs scaling beyond 0.5×–1.5×, regenerate it instead.
 
-As built in M3 (`supabase/functions/generate-meals/`): the day is split into slot targets (breakfast 25, lunch 30, dinner 35, snack 10, normalised to the chosen slots); each meal is scaled to its slot; amounts under 10 g round to whole grams; then, if rounding pushed the day outside ±5%, all meals are rescaled together (up to 3 rounds). Macros are not fitted yet: more than ±10% off gives a warning.
+As built in M3 (`supabase/functions/generate-meals/`): the day is split into slot targets (breakfast 25, lunch 30, dinner 35, snack 10, normalised to the chosen slots); each meal is scaled to its slot; amounts under 10 g round to whole grams; then, if rounding pushed the day outside ±5%, all meals are rescaled together (up to 3 rounds). After calorie scaling, `macroFit.ts` gives every ingredient (not salt, pepper or water) its own multiplier between 0.5× and 1.5×, chosen by least squares so the day's protein, fat and carbs land near target while each meal keeps its calorie share; amounts are then rounded again. The fit aims as close to 0% as the 0.5×–1.5× limits and 5 g rounding allow. A day with any macro still more than ±5% off gets one more AI call (3 at most per request), then is refused. On the first live day (fat +18%, carbs −14%, protein −11%) this gives fat −2%, carbs −3%, protein −3%.
 
 ## Servings
 

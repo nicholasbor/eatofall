@@ -9,8 +9,8 @@ export const MIN_SCALE = 0.5;
 export const MAX_SCALE = 1.5;
 /** The day's calories must land within ±5% of the target (hard rule). */
 export const KCAL_TOLERANCE = 0.05;
-/** Each macro should land within ±10% (soft: a warning, not a block). */
-export const MACRO_TOLERANCE = 0.1;
+/** Protein, fat and carbs must each land within ±5% (hard: Nick's decision, 11 Dec 2026). */
+export const MACRO_TOLERANCE = 0.05;
 
 export interface ScaledItem {
   food: Food;

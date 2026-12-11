@@ -29,3 +29,7 @@ Newest first. Add a row for every new decision.
 | 9 Dec 2026 | Haiku-tier model | About US$0.20/month for 2 users; quality is enough when code does the maths |
 | 9 Dec 2026 | Distribute by direct APK install for 2 users | No Play Store fee or review needed yet |
 | 11 Dec 2026 | Supabase URL and publishable key committed in `app/.env.example` as `EXPO_PUBLIC_*` vars; `.env` is git-ignored | Publishable keys are public by design; secret keys stay on the backend only |
+| 11 Dec 2026 | A custom calorie target's lower bound is TDEE − max deficit, not just the floor | Stricter than the floor alone: a custom target can't get round the deficit cap |
+| 11 Dec 2026 | Recomposition suggests 10% below TDEE (middle of 5–15%); maintenance suggests TDEE | A sensible default the user can change within the band |
+| 11 Dec 2026 | Default macros: protein 2.0 g/kg (lose fat), 2.2 (recomposition), 1.6 (maintenance); fat 25% of calories; carbs the rest | Inside the doc's ranges; higher protein in a deficit helps keep muscle |
+| 11 Dec 2026 | Calculator functions take today's date as a 'YYYY-MM-DD' input instead of reading the clock | Tests give the same answer every day; no time-zone surprises |

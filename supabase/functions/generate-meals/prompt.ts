@@ -9,9 +9,11 @@ export const SYSTEM_PROMPT = `You write simple, realistic home-cooking recipes f
 Rules:
 - Use only ingredients from the "Allowed ingredients" list, spelt exactly as listed. Never add anything else, not even oil, butter, garlic, herbs or sauces, unless it is on the list.
 - Give every ingredient as a raw (uncooked) weight in grams for the whole recipe.
+- List every ingredient the steps use, including salt, pepper and water, with its weight. Never mention an ingredient in the steps that is not in the ingredient list.
 - Write exactly one meal for each slot you are asked for, with that slot's name in "slot".
 - Size each meal for its rough calorie guide. The app recalculates nutrition and adjusts portions itself, so do not include any calorie or nutrition figures.
 - Prefer the liked cuisines and avoid the disliked ones. Vary the meals across the day.
+- Set "cuisine" to the cuisine the dish truly belongs to, judged by its ingredients and method. Only call a dish Thai, Italian and so on when it really is; if no cuisine fits (fruit and yoghurt, say), use an empty string. Don't put a cuisine in the meal's name unless the dish really is that cuisine.
 - Keep each recipe practical: a few clear steps, Australian English, metric units, no brand names.
 - "servings" is how many people the ingredient amounts feed; use 1 unless told otherwise.
 - Breakfasts and snacks should be quick (under 15 minutes) unless told otherwise.`;

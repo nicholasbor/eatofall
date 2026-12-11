@@ -1,6 +1,8 @@
 // Plain-English (Australian) wording for the calculator's results.
 // Kept apart from the screen so the wording can be tested and reused.
 
+import type { CustomError } from './customTarget';
+import type { MacroWarning } from './macros';
 import { FormField, formatAuDate } from './profileForm';
 import { TargetError } from './target';
 import { formatWeight, UnitSystem } from './units';
@@ -56,4 +58,23 @@ export function targetErrorMessage(error: TargetError, units: UnitSystem): strin
             `more than your safe maximum of ${formatKcal(error.max_deficit_kcal)}. ` +
             `The earliest safe date is ${formatAuDate(error.earliest_safe_date)}.`;
   }
+}
+
+export function customErrorMessage(error: CustomError): string {
+  switch (error.code) {
+    case 'KCAL_NOT_A_NUMBER':
+      return 'Enter your daily calories as a number.';
+    case 'KCAL_OUTSIDE_SAFE_RANGE':
+      return `Your own target needs to be between ${formatKcal(error.min_kcal)} and ${formatKcal(error.max_kcal)} kcal, the safe range for your body and activity.`;
+    case 'MACROS_NOT_NUMBERS':
+      return 'Enter protein, fat and carbs in grams.';
+    case 'MACROS_DONT_ADD_UP':
+      return `Your macros add up to ${formatKcal(error.macros_kcal)} kcal. They need to be within 5% of ${formatKcal(error.target_kcal)} kcal.`;
+  }
+}
+
+export function macroWarningMessage(warning: MacroWarning): string {
+  return warning === 'PROTEIN_LOW'
+    ? 'That’s less protein than the usual minimum of 0.8 g per kg of body weight.'
+    : 'That’s less than 20% of calories from fat, the usual minimum.';
 }

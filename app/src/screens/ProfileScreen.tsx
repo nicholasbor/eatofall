@@ -10,11 +10,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChipGroup, type ChipOption } from '../components/ChipGroup';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { TextField } from '../components/TextField';
+import { checkCustomTarget, customFormFrom, refillCarbs, type CustomForm } from '../logic/customTarget';
 import type { ActivityLevel, Sex } from '../logic/energy';
-import { defaultMacros } from '../logic/macros';
+import { defaultMacros, type Macros } from '../logic/macros';
 import {
   EMPTY_FORM,
   formatAuDate,
+  formatDateInput,
   parseProfileForm,
   profileToForm,
   profileToTargetInput,
@@ -22,15 +24,16 @@ import {
   type ProfileForm,
 } from '../logic/profileForm';
 import { calcTarget, type GoalType, type IsoDate } from '../logic/target';
-import { formatKcal, missingFieldsMessage, targetErrorMessage } from '../logic/targetMessages';
-import { formatWeight, type UnitSystem } from '../logic/units';
+import {
+  customErrorMessage,
+  formatKcal,
+  macroWarningMessage,
+  missingFieldsMessage,
+  targetErrorMessage,
+} from '../logic/targetMessages';
+import { formatWeight } from '../logic/units';
 import { loadProfile, saveProfile } from '../storage/profileStorage';
 import { useTheme, type Theme } from '../theme';
-
-const UNIT_OPTIONS: ChipOption<UnitSystem>[] = [
-  { value: 'metric', label: 'Metric (kg, cm)' },
-  { value: 'imperial', label: 'Imperial (lb, ft)' },
-];
 
 const SEX_OPTIONS: ChipOption<Sex>[] = [
   { value: 'female', label: 'Female' },
@@ -42,6 +45,12 @@ const ACTIVITY_OPTIONS: ChipOption<ActivityLevel>[] = [
   { value: 'light', label: 'Lightly active', hint: '1–3 sessions a week' },
   { value: 'moderate', label: 'Moderately active', hint: '3–5 sessions a week' },
   { value: 'very', label: 'Very active', hint: '6–7 sessions a week' },
+];
+
+type TargetMode = 'suggested' | 'custom';
+const TARGET_OPTIONS: ChipOption<TargetMode>[] = [
+  { value: 'suggested', label: 'Suggested' },
+  { value: 'custom', label: 'Set my own' },
 ];
 
 const GOAL_OPTIONS: ChipOption<GoalType>[] = [
@@ -84,6 +93,19 @@ export function ProfileScreen() {
     setStatus('editing');
   }
 
+  /** Tapping any unit (cm, kg, ft, lb) switches the whole form. */
+  function toggleUnits() {
+    setForm((current) => switchUnits(current, current.units === 'metric' ? 'imperial' : 'metric'));
+    setStatus('editing');
+  }
+
+  /** Changes one custom field; calories, protein or fat also refill carbs. */
+  function updateCustom(field: keyof CustomForm, value: string) {
+    if (!form.custom) return;
+    const next = { ...form.custom, [field]: value };
+    update('custom', field === 'carbs_g' ? next : refillCarbs(next));
+  }
+
   // useMemo re-runs the calculation only when the form changes.
   const parsed = useMemo(() => parseProfileForm(form), [form]);
   const result = useMemo(
@@ -91,10 +113,27 @@ export function ProfileScreen() {
     [parsed],
   );
 
+  const suggestedMacros: Macros | null =
+    parsed.ok && result?.ok ? defaultMacros(result.target_kcal, parsed.profile.weight_kg, parsed.profile.goal.type) : null;
+  const custom = useMemo(
+    () => (parsed.ok && result?.ok && form.custom ? checkCustomTarget(form.custom, result, parsed.profile.weight_kg) : null),
+    [parsed, result, form.custom],
+  );
+  // Safe to save: the goal passes, and a custom target (if any) passes too.
+  const canSave = !!result?.ok && (form.custom === null || !!custom?.ok);
+
+  function setTargetMode(mode: TargetMode) {
+    if (mode === 'suggested') update('custom', null);
+    else if (result?.ok && suggestedMacros && !form.custom) update('custom', customFormFrom(result.target_kcal, suggestedMacros));
+  }
+
   async function onSave() {
-    if (!parsed.ok || !result?.ok) return; // the button is disabled, but check anyway
+    if (!parsed.ok || !canSave) return; // the button is disabled, but check anyway
+    const profile = custom?.ok
+      ? { ...parsed.profile, custom: { target_kcal: custom.target_kcal, macros: custom.macros } }
+      : parsed.profile;
     try {
-      await saveProfile(parsed.profile);
+      await saveProfile(profile);
       setStatus('saved');
     } catch {
       setStatus('saveFailed');
@@ -119,13 +158,8 @@ export function ProfileScreen() {
 
       <View style={styles.card}>
         <Text style={styles.title}>About you</Text>
-        <ChipGroup label="Units" options={UNIT_OPTIONS} selected={units} onSelect={(u) => {
-            setForm(switchUnits(form, u));
-            setStatus('editing');
-          }}
-        />
         <ChipGroup
-          label="Sex (the calorie formula differs)"
+          label="Sex"
           options={SEX_OPTIONS}
           selected={form.sex}
           onSelect={(v) => update('sex', v)}
@@ -133,9 +167,10 @@ export function ProfileScreen() {
         <TextField
           label="Date of birth"
           value={form.birth_date}
-          onChangeText={(t) => update('birth_date', t)}
+          onChangeText={(t) => update('birth_date', formatDateInput(t))}
           placeholder="DD/MM/YYYY"
-          keyboardType="numbers-and-punctuation"
+          keyboardType="number-pad"
+          maxLength={10}
         />
         {units === 'metric' ? (
           <TextField
@@ -143,6 +178,8 @@ export function ProfileScreen() {
             value={form.height_cm}
             onChangeText={(t) => update('height_cm', t)}
             unit="cm"
+            onUnitPress={toggleUnits}
+            unitPressLabel="Switch to feet, inches and pounds"
             keyboardType="decimal-pad"
           />
         ) : (
@@ -152,6 +189,8 @@ export function ProfileScreen() {
               value={form.height_ft}
               onChangeText={(t) => update('height_ft', t)}
               unit="ft"
+              onUnitPress={toggleUnits}
+              unitPressLabel="Switch to centimetres and kilograms"
               keyboardType="number-pad"
             />
             <TextField
@@ -159,6 +198,8 @@ export function ProfileScreen() {
               value={form.height_in}
               onChangeText={(t) => update('height_in', t)}
               unit="in"
+              onUnitPress={toggleUnits}
+              unitPressLabel="Switch to centimetres and kilograms"
               keyboardType="number-pad"
             />
           </View>
@@ -168,6 +209,8 @@ export function ProfileScreen() {
           value={form.weight}
           onChangeText={(t) => update('weight', t)}
           unit={weightUnit}
+          onUnitPress={toggleUnits}
+          unitPressLabel={units === 'metric' ? 'Switch to pounds, feet and inches' : 'Switch to kilograms and centimetres'}
           keyboardType="decimal-pad"
         />
         <ChipGroup
@@ -189,14 +232,17 @@ export function ProfileScreen() {
               value={form.goal_weight}
               onChangeText={(t) => update('goal_weight', t)}
               unit={weightUnit}
+              onUnitPress={toggleUnits}
+              unitPressLabel={units === 'metric' ? 'Switch to pounds, feet and inches' : 'Switch to kilograms and centimetres'}
               keyboardType="decimal-pad"
             />
             <TextField
               label="Goal date"
               value={form.goal_date}
-              onChangeText={(t) => update('goal_date', t)}
+              onChangeText={(t) => update('goal_date', formatDateInput(t))}
               placeholder="DD/MM/YYYY"
-              keyboardType="numbers-and-punctuation"
+              keyboardType="number-pad"
+              maxLength={10}
             />
           </>
         ) : null}
@@ -230,27 +276,69 @@ export function ProfileScreen() {
             ) : null,
           )}
         </>
-      ) : result && result.ok && parsed.ok ? (
+      ) : result && result.ok && suggestedMacros ? (
         <View style={styles.card} accessibilityLiveRegion="polite">
-          <Text style={styles.label}>Daily target</Text>
-          <Text style={styles.display}>{formatKcal(result.target_kcal)}</Text>
-          <Text style={styles.caption}>kcal a day</Text>
-          <MacroRow theme={theme} macros={defaultMacros(result.target_kcal, parsed.profile.weight_kg, parsed.profile.goal.type)} />
-          <Text style={styles.bodySmall}>
-            {parsed.profile.goal.type === 'lose_fat' && result.weekly_change_kg !== undefined
-              ? `About ${formatWeight(-result.weekly_change_kg, units)} a week, a deficit of ${formatKcal(
-                  result.daily_deficit_kcal ?? 0,
-                )} kcal a day.`
-              : `Your range for this goal is ${formatKcal(result.goal_min_kcal)}–${formatKcal(result.goal_max_kcal)} kcal.`}{' '}
-            You use about {formatKcal(result.range.tdee_kcal)} kcal a day.
-          </Text>
+          <ChipGroup
+            label="Daily target"
+            options={TARGET_OPTIONS}
+            selected={form.custom ? 'custom' : 'suggested'}
+            onSelect={setTargetMode}
+          />
+          {form.custom === null ? (
+            <>
+              <Text style={styles.display}>{formatKcal(result.target_kcal)}</Text>
+              <Text style={styles.caption}>kcal a day</Text>
+              <MacroRow theme={theme} macros={suggestedMacros} />
+              <Text style={styles.bodySmall}>
+                {form.goal === 'lose_fat' && result.weekly_change_kg !== undefined
+                  ? `About ${formatWeight(-result.weekly_change_kg, units)} a week, a deficit of ${formatKcal(
+                      result.daily_deficit_kcal ?? 0,
+                    )} kcal a day.`
+                  : `Your range for this goal is ${formatKcal(result.goal_min_kcal)}–${formatKcal(result.goal_max_kcal)} kcal.`}{' '}
+                You use about {formatKcal(result.range.tdee_kcal)} kcal a day.
+              </Text>
+            </>
+          ) : (
+            <>
+              <TextField
+                label="Calories"
+                value={form.custom.kcal}
+                onChangeText={(t) => updateCustom('kcal', t)}
+                unit="kcal"
+                keyboardType="number-pad"
+              />
+              <Text style={styles.bodySmall}>
+                Safe range for you: {formatKcal(result.range.min_target_kcal)}–{formatKcal(result.range.ceiling_kcal)} kcal.
+                Carbs fill in automatically when you change calories, protein or fat.
+              </Text>
+              <View style={styles.row}>
+                <TextField label="Protein" value={form.custom.protein_g} onChangeText={(t) => updateCustom('protein_g', t)} unit="g" keyboardType="decimal-pad" />
+                <TextField label="Fat" value={form.custom.fat_g} onChangeText={(t) => updateCustom('fat_g', t)} unit="g" keyboardType="decimal-pad" />
+                <TextField label="Carbs" value={form.custom.carbs_g} onChangeText={(t) => updateCustom('carbs_g', t)} unit="g" keyboardType="decimal-pad" />
+              </View>
+              {custom && !custom.ok
+                ? custom.errors.map((error) => (
+                    <Text key={error.code} style={styles.body}>
+                      {customErrorMessage(error)}
+                    </Text>
+                  ))
+                : null}
+              {custom && custom.ok
+                ? custom.warnings.map((warning) => (
+                    <Text key={warning} style={styles.bodySmall}>
+                      {macroWarningMessage(warning)}
+                    </Text>
+                  ))
+                : null}
+            </>
+          )}
         </View>
       ) : null}
 
       <PrimaryButton
         label={status === 'saved' ? 'Saved' : 'Save profile'}
         onPress={onSave}
-        disabled={!result?.ok || status === 'saved'}
+        disabled={!canSave || status === 'saved'}
       />
       {status === 'saveFailed' ? (
         <Text style={styles.error}>Couldn’t save your profile. Please try again.</Text>

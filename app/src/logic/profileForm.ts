@@ -2,7 +2,9 @@
 // The screen keeps every field as text while the user types; this file does the
 // parsing, so it can be unit tested without a phone.
 
+import type { CustomForm } from './customTarget';
 import { ActivityLevel, Sex } from './energy';
+import type { Macros } from './macros';
 import { ageOnDate, GoalInput, GoalType, IsoDate, TargetInput } from './target';
 import { cmToFeetInches, feetInchesToCm, kgToLb, lbToKg, UnitSystem } from './units';
 
@@ -15,6 +17,8 @@ export interface Profile {
   weight_kg: number;
   activity: ActivityLevel;
   goal: GoalInput;
+  /** Set when the user chose their own target instead of the suggested one. */
+  custom?: { target_kcal: number; macros: Macros };
 }
 
 /** The profile screen's fields, as typed. Weights and heights are in `units`. */
@@ -32,6 +36,8 @@ export interface ProfileForm {
   goal_weight: string;
   /** DD/MM/YYYY */
   goal_date: string;
+  /** null = use the suggested target; otherwise the user's own. */
+  custom: CustomForm | null;
 }
 
 export type FormField = 'sex' | 'birth_date' | 'height' | 'weight' | 'activity' | 'goal' | 'goal_weight' | 'goal_date';
@@ -50,6 +56,7 @@ export const EMPTY_FORM: ProfileForm = {
   goal: null,
   goal_weight: '',
   goal_date: '',
+  custom: null,
 };
 
 /** '11/12/2026' → '2026-12-11'. Returns null if it isn't a real date. */
@@ -61,6 +68,18 @@ export function parseAuDate(text: string): IsoDate | null {
   // Date.UTC rolls 31/02 over to 3 March; reject anything that rolled.
   if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
   return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Adds the slashes while a date is typed: '1' → '1', '111' → '11/1',
+ * '11122026' → '11/12/2026'. A slash appears only once the next digit is
+ * typed, so backspace works naturally. Anything but digits is ignored.
+ */
+export function formatDateInput(text: string): string {
+  const digits = text.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
 }
 
 /** '2026-12-11' → '11/12/2026'. */
@@ -168,6 +187,14 @@ export function profileToForm(profile: Profile): ProfileForm {
     goal: profile.goal.type,
     goal_weight: weightText(profile.goal.goal_weight_kg, profile.units),
     goal_date: profile.goal.goal_date ? formatAuDate(profile.goal.goal_date) : '',
+    custom: profile.custom
+      ? {
+          kcal: String(Math.round(profile.custom.target_kcal)),
+          protein_g: String(Math.round(profile.custom.macros.protein_g)),
+          fat_g: String(Math.round(profile.custom.macros.fat_g)),
+          carbs_g: String(Math.round(profile.custom.macros.carbs_g)),
+        }
+      : null,
   };
 }
 

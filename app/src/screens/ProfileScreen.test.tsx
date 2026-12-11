@@ -10,7 +10,12 @@ import { ProfileScreen } from './ProfileScreen';
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-// Font files aren't needed to test behaviour.
+// Icons and font files aren't needed to test behaviour.
+jest.mock('@expo/vector-icons/Ionicons', () => {
+  const Icon = () => null;
+  Icon.glyphMap = {};
+  return Icon;
+});
 jest.mock('../theme/fonts', () => ({ fontAssets: {} }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
@@ -97,5 +102,13 @@ describe('ProfileScreen', () => {
     expect(await screen.findByText('Saved')).toBeTruthy();
     const saved = JSON.parse((await AsyncStorage.getItem('eatofall.profile.v1')) as string);
     expect(saved.custom.target_kcal).toBe(2600);
+  });
+
+  it('cycles the theme from the small toggle and remembers it', async () => {
+    await render(<ProfileScreen />);
+    await screen.findByLabelText('Theme: Match phone. Tap to change.');
+    await fireEvent.press(screen.getByLabelText('Theme: Match phone. Tap to change.'));
+    expect(screen.getByLabelText('Theme: Light. Tap to change.')).toBeTruthy();
+    expect(await AsyncStorage.getItem('eatofall.theme.v1')).toBe('light');
   });
 });

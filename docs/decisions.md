@@ -4,6 +4,16 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 11 Dec 2026 | FSANZ AFCD Release 3 is loaded by a script that turns the Excel file into a re-runnable SQL upsert file (`scripts/import-fsanz` → `supabase/seed/fsanz_foods.sql`), run in the SQL editor | No database password or service key on the import side; the same file loads any copy of the database |
+| 11 Dec 2026 | Generated FSANZ seed SQL is committed to the repo | Repo is private; the licence only asks for share-alike if the edited table is shared publicly |
+| 11 Dec 2026 | kcal per 100 g = FSANZ "energy with dietary fibre" kJ ÷ 4.184; carbs = "available carbohydrate, with sugar alcohols" | Uses FSANZ's own energy figure; available carbs is what the 4 kcal/g rule applies to |
+| 11 Dec 2026 | Food group tags come from a rules table (classification code and name patterns) applied by `refresh_food_tags()`, not hand-tagged | 1,600 foods; fixing a wrong tag is one rule change and a re-run |
+| 11 Dec 2026 | Lactose comes from FSANZ's measured lactose (≥ 0.5 g per 100 g), or dairy with no figure; never foods named lactose free. Oats count as gluten | Matches the spec (milk, cream, soft cheese, yoghurt, butter; aged cheese is fine). Tagging leans towards excluding: exclusions are blocks, not warnings |
+| 11 Dec 2026 | Ingredient lookup is the SQL function `match_ingredient`: an exact alias or name scores 1; otherwise a trigram score (0.6 word similarity + 0.4 similarity), +0.15 when the FSANZ name's first word is in the ingredient, +0.05 for raw unless the name says cooked; only rank 1 with score ≥ 0.8 is confident | Tested on about 100 everyday ingredient names; below 0.8 too many wrong foods slipped through. Anything not confident is flagged to the user, never guessed |
+| 11 Dec 2026 | About 200 hand-picked aliases map everyday names to one plain FSANZ entry ("milk" → regular-fat cow's milk, "egg" → whole raw egg); fuzzy alias matches are skipped when the ingredient says cooked | Fuzzy matching alone picks odd variants (chocolate milk, egg yolk); aliases point at raw foods |
+| 11 Dec 2026 | Unit sizes use Australian measures (tbsp = 20 mL, tsp = 5 mL, cup = 250 mL) and typical edible weights (egg 50 g, banana 120 g) | The app is for Australian users and products |
+| 11 Dec 2026 | A food with lactose (≥ 0.5 g/100 g in FSANZ) is also tagged dairy; single-food fixes go in `food_group_overrides` | Lactose only comes from milk; FSANZ lists lactose in one boiled potato, which the override removes |
+| 11 Dec 2026 | Nutrition tables have RLS with no policies; lookup functions are service_role only | The app never reads tables directly (rule 3); Edge Functions use service_role on the backend |
 | 11 Dec 2026 | Impeccable design skill installed in the repo only, no auto-check hook, telemetry off | Design help on request without slowing every edit; no usage data sent |
 | 11 Dec 2026 | Palette "Slate & sage" (#4A6580 / #8FAE9A), font Plus Jakarta Sans, light + dark mode following the system | Calm, readable and food-friendly; "Dusty blue & sand" and "Deep navy & mist" kept in DESIGN.md to try later |
 | 11 Dec 2026 | All styling values come from one theme module (`app/src/theme`), with WCAG AA contrast checked by unit tests | Swap colours or fonts in one place without breaking readability |

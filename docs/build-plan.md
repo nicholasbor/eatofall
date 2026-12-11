@@ -18,7 +18,7 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [x] Run the migrations, seeds and tests in the Supabase SQL editor (steps in `supabase/README.md`)
 - [x] **M3 — Meal generation:** Edge Function that calls the LLM, validates JSON, enforces exclusions, matches ingredients, scales portions
   - [x] SQL migration `supabase/migrations/20261211120000_meal_generation.sql`: `recipes`, `meal_plans`, `meal_plan_entries`, `meal_generations` (with RLS), `match_ingredients()`, `start_meal_generation()` (daily limit), `save_meal_plan()`; SQL tests in `supabase/tests/meal_generation_tests.sql`
-  - [x] Edge Function `supabase/functions/generate-meals/`: request checks, pantry matching and exclusions, Claude call with structured outputs, recipe checks, one retry of failed meals, portion scaling to ±5%, macro warnings; 42 Deno unit tests with a fake AI
+  - [x] Edge Function `supabase/functions/generate-meals/`: request checks, pantry matching and exclusions, Claude call with structured outputs, recipe checks, one retry of failed meals, portion scaling to ±5%, per-ingredient macro fitting with a hard ±5% macro limit; 50 Deno unit tests with a fake AI
   - [x] Try-it script `scripts/try-generate-meals/try.mjs` that signs in as a test user and calls the function
   - [x] Run the migration and tests, add the `ANTHROPIC_API_KEY` secret, deploy the function and try it (steps in `supabase/README.md`, "M3"); first real run 11 Dec: 2,000 kcal on a 2,000 target, macros within 10%, one AI call
   - [x] Table grants fix (`20261211130000_table_grants.sql`): newer Supabase projects don't auto-grant the API roles

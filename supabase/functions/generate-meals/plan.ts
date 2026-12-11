@@ -14,10 +14,12 @@ import { fitMacros } from "./macroFit.ts";
 import { normaliseName } from "./names.ts";
 import { slotTargets } from "./slots.ts";
 import type { CheckedItem } from "./checks.ts";
-import type { Flag, Food, Macros, PlannedMeal, Preferences, SlotTarget } from "./types.ts";
+import type { Flag, Food, Ingredient, Macros, PlannedMeal, Preferences, SlotTarget } from "./types.ts";
 
-/** The first try, plus one retry for whatever failed (docs/recipe-generation.md step 4). */
-export const MAX_AI_CALLS = 2;
+/** Per go at the day: the first try, plus one retry for meals that failed (docs/recipe-generation.md step 4). */
+export const MEAL_AI_CALLS = 2;
+/** In total: one more call is allowed when the day misses the ±5% macro limit. */
+export const MAX_AI_CALLS = 3;
 
 /**
  * What generatePlan needs: a checked request. Omit<...> & {...} means "the
@@ -42,7 +44,6 @@ export type PlanResult =
     totals: Macros;
     /** How far the day is from the target, as fractions (0.03 = 3% over). */
     deviation: Macros;
-    warnings: string[];
     flags: Flag[];
     ai_calls: number;
   }
@@ -80,14 +81,81 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps): Promise<Plan
     };
   }
 
-  // 2. Ask the AI, check every meal, scale it, and retry only the ones that failed
+  // 2. Build the day. If it can't get protein, fat and carbs within 5%, try
+  //    once more with the AI told which way the day was off.
+  const ctx: DayContext = { req, deps, offer, ingredients };
+  const first = await buildDay(ctx, [], MEAL_AI_CALLS);
+  if (!first.ok || first.macroMisses.length === 0 || first.ai_calls >= MAX_AI_CALLS) {
+    return finish(first, offer.flags, req.target);
+  }
+
+  const feedback = [
+    `The whole day came out ${first.macroMisses.join(", ")}. ` +
+    "Choose ingredients and amounts so each meal's protein, fat and carbs match its guide more closely.",
+  ];
+  const second = await buildDay(ctx, feedback, MAX_AI_CALLS - first.ai_calls);
+  return finish({ ...second, ai_calls: first.ai_calls + second.ai_calls }, offer.flags, req.target);
+}
+
+interface DayContext {
+  req: PlanInput;
+  deps: PlanDeps;
+  offer: ReturnType<typeof buildOffer>;
+  ingredients: Ingredient[];
+}
+
+type DayResult =
+  | { ok: true; meals: PlannedMeal[]; totals: Macros; deviation: Macros; macroMisses: string[]; ai_calls: number }
+  | { ok: false; message: string; problems: string[]; ai_calls: number };
+
+/** Turns a day into the final answer: a plan, or a failure if anything is still off. */
+function finish(day: DayResult, flags: Flag[], target: Macros): PlanResult {
+  if (!day.ok) {
+    return {
+      ok: false,
+      error: "generation_failed",
+      message: day.message,
+      problems: day.problems,
+      flags,
+      ai_calls: day.ai_calls,
+    };
+  }
+  if (day.macroMisses.length > 0) {
+    return {
+      ok: false,
+      error: "generation_failed",
+      message: "Couldn't get protein, fat and carbs within 5% of your targets. Try again, or add more pantry items.",
+      problems: [`The day came out ${day.macroMisses.join(", ")}`],
+      flags,
+      ai_calls: day.ai_calls,
+    };
+  }
+  return {
+    ok: true,
+    meals: day.meals,
+    target,
+    totals: day.totals,
+    deviation: day.deviation,
+    flags,
+    ai_calls: day.ai_calls,
+  };
+}
+
+/**
+ * One go at the whole day: ask the AI (retrying failed meals within `budget`
+ * calls), check and scale every meal, fit the macros, fit the calories.
+ * `dayFeedback` is added to the first AI call (used for the macro retry).
+ */
+async function buildDay(ctx: DayContext, dayFeedback: string[], budget: number): Promise<DayResult> {
+  const { req, deps, offer, ingredients } = ctx;
+  const prefs = req.preferences;
   const targets = slotTargets(req.target, req.meals_per_day, req.snacks_per_day);
   const done = new Map<string, DoneMeal>();
   let todo = targets;
-  let feedback: string[] = [];
+  let feedback: string[] = dayFeedback;
   let aiCalls = 0;
 
-  while (todo.length > 0 && aiCalls < MAX_AI_CALLS) {
+  while (todo.length > 0 && aiCalls < budget) {
     aiCalls++;
     const result = await deps.writeMeals(SYSTEM_PROMPT, buildUserMessage(todo, ingredients, prefs, feedback));
     if (!result.ok) {
@@ -121,17 +189,15 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps): Promise<Plan
   if (todo.length > 0) {
     return {
       ok: false,
-      error: "generation_failed",
       message: "Couldn't write meals that fit your pantry and target. Try again, or add more pantry items.",
       problems: feedback,
-      flags: offer.flags,
       ai_calls: aiCalls,
     };
   }
 
   const ordered = targets.map((t) => done.get(slotKey(t))!);
 
-  // 3a. Nudge ingredient amounts so protein, fat and carbs get closer to target
+  // 3a. Nudge ingredient amounts so protein, fat and carbs get close to target
   //     (macroFit.ts), then round them again to sensible amounts
   const isBasic = (item: CheckedItem) => offer.allowed.get(normaliseName(item.name))?.basic ?? false;
   const macroFitted = fitMacros(
@@ -141,16 +207,13 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps): Promise<Plan
 
   // 3b. Then make sure rounding hasn't pushed the day's calories outside ±5%
   const fitted = fitDay(ordered.map((d, i) => ({ items: macroFitted[i], servings: d.meal.servings })), req.target);
-  if (!fitted) {
-    return {
-      ok: false,
-      error: "generation_failed",
-      message: "Couldn't get the day within 5% of your calorie target. Try again.",
-      problems: [],
-      flags: offer.flags,
-      ai_calls: aiCalls,
-    };
-  }
+  const calorieFail = {
+    ok: false as const,
+    message: "Couldn't get the day within 5% of your calorie target. Try again.",
+    problems: [],
+    ai_calls: aiCalls,
+  };
+  if (!fitted) return calorieFail;
 
   // 4. Work out the real nutrition, per serving, from the foods table
   const meals: PlannedMeal[] = ordered.map((d, i) => {
@@ -171,33 +234,17 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps): Promise<Plan
   const totals = roundMacros(meals.reduce((sum, m) => addMacros(sum, m.nutrition), ZERO));
   const dev = deviation(totals, req.target);
   // The ±5% calorie rule is hard (CLAUDE.md conventions): check the final numbers once more
-  if (!kcalOnTarget(totals, req.target)) {
-    return {
-      ok: false,
-      error: "generation_failed",
-      message: "Couldn't get the day within 5% of your calorie target. Try again.",
-      problems: [],
-      flags: offer.flags,
-      ai_calls: aiCalls,
-    };
-  }
-  const warnings: string[] = [];
-  const macroNames: [keyof Macros, string][] = [["protein_g", "Protein"], ["fat_g", "Fat"], ["carbs_g", "Carbs"]];
+  if (!kcalOnTarget(totals, req.target)) return calorieFail;
+
+  // 5. Protein, fat and carbs must each be within ±5% too (hard, since 11 Dec 2026)
+  const macroMisses: string[] = [];
+  const macroNames: [keyof Macros, string][] = [["protein_g", "protein"], ["fat_g", "fat"], ["carbs_g", "carbs"]];
   for (const [key, label] of macroNames) {
     if (Math.abs(dev[key]) > MACRO_TOLERANCE) {
       const pct = Math.round(Math.abs(dev[key]) * 100);
-      warnings.push(`${label} is ${pct}% ${dev[key] > 0 ? "over" : "under"} target`);
+      macroMisses.push(`${label} ${pct}% ${dev[key] > 0 ? "over" : "under"}`);
     }
   }
 
-  return {
-    ok: true,
-    meals,
-    target: req.target,
-    totals,
-    deviation: dev,
-    warnings,
-    flags: offer.flags,
-    ai_calls: aiCalls,
-  };
+  return { ok: true, meals, totals, deviation: dev, macroMisses, ai_calls: aiCalls };
 }

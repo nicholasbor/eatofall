@@ -43,7 +43,7 @@ Read the relevant doc before working on an area:
 - **Design skill:** Impeccable is installed in `.claude/skills/impeccable` with no hooks. Run it only when Nick asks (`/impeccable shape|critique|polish …`). Telemetry is off in `.impeccable/config.json`.
 - TypeScript strict mode in both the app and the Edge Functions
 - Units in names: `weight_kg`, `height_cm`, `kcal_per_100g`
-- Calorie target accuracy: ±5% for calories (hard), ±10% for each macro (soft)
+- Calorie target accuracy: ±5% for calories and ±5% for each macro, both hard (macros aim for about 1%)
 - Australian English in UI text; Australian supermarket products (Woolworths, Coles)
 
 ## The developer

@@ -97,6 +97,5 @@ for (const m of result.meals) {
 const t = result.totals;
 const d = result.deviation;
 console.log(`\nDAY: ${t.kcal} kcal (${pct(d.kcal)}) | P ${t.protein_g} g (${pct(d.protein_g)}) | F ${t.fat_g} g (${pct(d.fat_g)}) | C ${t.carbs_g} g (${pct(d.carbs_g)})`);
-for (const w of result.warnings) console.log(`Warning: ${w}`);
 for (const f of result.flags) console.log(`Left out: ${f.name} (${f.detail})`);
 console.log(`\nSaved as plan ${result.plan_id}; ${result.ai_calls} AI call(s).`);

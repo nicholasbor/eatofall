@@ -8,8 +8,10 @@
 //
 // Which multipliers? The ones that make these numbers as close to 1 as possible:
 //   day protein / target protein, day fat / target fat, day carbs / target carbs,
-//   each meal's kcal / its slot's kcal (weighted more: meals must keep their size)
-// plus a small pull towards m = 1, so nothing changes without a reason.
+//   each meal's kcal / its slot's kcal (so meals keep roughly their size)
+// plus a very small pull towards m = 1, so nothing changes without a reason.
+// The aim is as close to 0% off as the limits and 5 g rounding allow; plan.ts
+// then refuses any day still more than 5% off.
 // That's a "least squares" problem (minimise the sum of squared misses). It is
 // solved by coordinate descent: take one ingredient at a time, find its best
 // multiplier with the others held still (a one-line formula, because the misses
@@ -21,10 +23,10 @@ import type { Food, Macros } from "./types.ts";
 
 export const MIN_FACTOR = 0.5;
 export const MAX_FACTOR = 1.5;
-/** How much more a meal's calories matter than one macro. */
-const MEAL_KCAL_WEIGHT = 4;
+/** How much a meal's calories matter compared with one macro (fitDay fixes the day's calories after). */
+const MEAL_KCAL_WEIGHT = 1;
 /** The pull towards leaving an ingredient unchanged. */
-const STAY_WEIGHT = 0.02;
+const STAY_WEIGHT = 0.001;
 const SWEEPS = 200;
 
 export interface FitItem {

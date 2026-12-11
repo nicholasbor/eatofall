@@ -1,6 +1,6 @@
 // A real day from the first live run (11 Dec 2026, plan 3), with the real
 // FSANZ values for each food. Before macro fitting this day was fat +18%,
-// carbs -14%, protein -11%. These tests check the fit pulls it within ±10%
+// carbs -14%, protein -11%. These tests check the fit pulls it within ±5%
 // without changing any recipe beyond recognition.
 
 import { assert, assertEquals } from "@std/assert";
@@ -106,14 +106,13 @@ const deps = {
   writeMeals: () => Promise.resolve({ ok: true as const, plan: { meals: PLAN_3 } }),
 };
 
-Deno.test("real day: macro fitting brings protein, fat and carbs within ±10%", async () => {
+Deno.test("real day: macro fitting brings protein, fat and carbs within ±5%", async () => {
   const r = await generatePlan(REQUEST, deps);
   assert(r.ok, JSON.stringify(r));
   assert(Math.abs(r.deviation.kcal) <= 0.05, `kcal ${r.deviation.kcal}`);
-  assert(Math.abs(r.deviation.protein_g) <= 0.1, `protein ${r.deviation.protein_g}`);
-  assert(Math.abs(r.deviation.fat_g) <= 0.1, `fat ${r.deviation.fat_g}`);
-  assert(Math.abs(r.deviation.carbs_g) <= 0.1, `carbs ${r.deviation.carbs_g}`);
-  assertEquals(r.warnings, []);
+  assert(Math.abs(r.deviation.protein_g) <= 0.05, `protein ${r.deviation.protein_g}`);
+  assert(Math.abs(r.deviation.fat_g) <= 0.05, `fat ${r.deviation.fat_g}`);
+  assert(Math.abs(r.deviation.carbs_g) <= 0.05, `carbs ${r.deviation.carbs_g}`);
 });
 
 Deno.test("real day: every meal keeps roughly its calorie share and its ingredients", async () => {

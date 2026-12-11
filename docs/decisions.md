@@ -4,6 +4,7 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 11 Dec 2026 | Macros are a hard ±5% limit (was ±10% soft), aiming for about 1%; a day that misses gets one more AI call with the misses as feedback (3 AI calls at most per request), then is refused | Nick's call after the first live runs; prompt-only couldn't get there (live days were 8–18% off), code fitting gets the real day within 3% |
 | 11 Dec 2026 | Macros are fitted in code: each ingredient (except salt, pepper, water) gets a multiplier within 0.5×–1.5×, chosen by least squares on the day's protein, fat and carbs plus each meal's calories; the AI also gets fat and carb guides per meal | The first live day was fat +18% with calories spot on; only code can hit macros reliably (rule 1), and per-ingredient bounds keep recipes recognisable |
 | 11 Dec 2026 | Every migration grants table rights explicitly (`service_role` reads the food tables; `authenticated` gets select/insert/update/delete on its own tables, select on `meal_generations`) | Newer Supabase projects don't auto-grant the API roles on new public tables; RLS still limits which rows |
 | 11 Dec 2026 | M3 model is `claude-haiku-5-5` (current Haiku), effort `medium`, with structured outputs (`output_config.format` from a zod schema) | Keeps the Haiku-tier decision; structured outputs guarantee the JSON shape, so retries are only for content problems |

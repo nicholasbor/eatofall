@@ -170,15 +170,46 @@ Deno.test("a pantry with nothing usable stops before calling the AI", async () =
   assertEquals(deps.prompts.length, 0);
 });
 
-Deno.test("macro warnings when a macro is more than 10% off", async () => {
-  // A very low-protein day: oats, banana and rice only
+Deno.test("a day that misses the macros by more than 5% gets one more try, told which way it was off", async () => {
+  // A very low-protein day: rice and banana only
   const req = { ...REQUEST, meals_per_day: 1, snacks_per_day: 0 };
   const rice: AiMeal = {
     ...LUNCH,
     slot: "dinner",
     ingredients: [{ name: "brown rice", grams: 400 }, { name: "banana", grams: 600 }],
   };
-  const r = await generatePlan(req, fakeDeps([answer(rice)]));
+  const deps = fakeDeps([answer(rice), answer(rice)]);
+  const r = await generatePlan(req, deps);
+  assert(!r.ok);
+  assertEquals(r.ai_calls, 2);
+  assertStringIncludes(deps.prompts[1], "The whole day came out protein");
+  assertStringIncludes(deps.prompts[1], "under");
+  assertStringIncludes(r.message, "within 5%");
+});
+
+Deno.test("the macro retry can succeed", async () => {
+  const req = { ...REQUEST, meals_per_day: 1, snacks_per_day: 0 };
+  const rice: AiMeal = {
+    ...LUNCH,
+    slot: "dinner",
+    ingredients: [{ name: "brown rice", grams: 400 }, { name: "banana", grams: 600 }],
+  };
+  // Second answer: a balanced chicken, rice and almond dinner
+  const balanced: AiMeal = {
+    ...LUNCH,
+    slot: "dinner",
+    ingredients: [
+      { name: "chicken breast", grams: 600 },
+      { name: "brown rice", grams: 280 },
+      { name: "broccoli", grams: 300 },
+      { name: "almonds", grams: 30 },
+      { name: "olive oil", grams: 15 },
+    ],
+  };
+  const r = await generatePlan(req, fakeDeps([answer(rice), answer(balanced)]));
   assert(r.ok, JSON.stringify(r));
-  assert(r.warnings.some((w) => w.startsWith("Protein is") && w.endsWith("under target")), JSON.stringify(r.warnings));
+  assertEquals(r.ai_calls, 2);
+  for (const k of ["kcal", "protein_g", "fat_g", "carbs_g"] as const) {
+    assert(Math.abs(r.deviation[k]) <= 0.05, `${k} ${r.deviation[k]}`);
+  }
 });

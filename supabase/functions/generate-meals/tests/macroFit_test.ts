@@ -22,14 +22,15 @@ Deno.test("a day already on target is left (almost) alone", () => {
 Deno.test("too much fat: the oil goes down, the protein goes up, calories hold", () => {
   const items = [item("chicken breast", 150), item("brown rice", 80), item("olive oil", 20)];
   const before = totalOf(items); // ~159 + 288 + 176 = 623 kcal, lots of fat
-  const target = { kcal: before.kcal, protein_g: 45, fat_g: 10, carbs_g: 65 };
+  // 4 × 50 + 9 × 15 + 4 × 72 = 623 kcal, the same calories with far less fat
+  const target = { kcal: before.kcal, protein_g: 50, fat_g: 15, carbs_g: 72 };
   const [out] = fitMacros([{ items, servings: 1, kcal: before.kcal, fixed: notFixed }], target);
   const oil = out.find((i) => i.name === "olive oil")!;
   const chicken = out.find((i) => i.name === "chicken breast")!;
   assert(oil.grams < 20, `oil ${oil.grams}`);
   assert(chicken.grams > 150, `chicken ${chicken.grams}`);
   const after = totalOf(out);
-  assert(Math.abs(after.fat_g - 10) < Math.abs(before.fat_g - 10));
+  assert(Math.abs(after.fat_g - 15) < Math.abs(before.fat_g - 15));
   assert(Math.abs(after.kcal - before.kcal) / before.kcal < 0.1, `kcal ${after.kcal}`);
 });
 

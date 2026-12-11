@@ -84,7 +84,7 @@ Male, 30, 180 cm, 80 kg, moderately active.
 - **Default split by goal:** protein about 1.6–2.2 g per kg of body weight (recomposition uses the top of the range), fat about 25–30% of calories, carbs the remainder.
 - **Custom macros:** the user can set protein, fat and carbs in grams or as a % of calories. `4 × protein + 4 × carbs + 9 × fat` must equal the daily calorie target within ±5%. When protein or fat changes, the app adjusts carbs to keep the total.
 - **Soft warnings (not blocks):** protein below 0.8 g per kg, or fat below 20% of calories.
-- **Meal generation:** calories within ±5% is the hard target; macros aim for within ±10%.
+- **Meal generation:** calories and each macro must be within ±5% (hard); the code aims for about 1% on the macros.
 
 ## Units
 

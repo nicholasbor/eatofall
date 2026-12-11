@@ -1,0 +1,51 @@
+// The words sent to the AI. The system prompt never changes (so it can be
+// cached); everything about this user and day goes in the user message.
+
+import { slotKey } from "./checks.ts";
+import type { Ingredient, Preferences, SlotTarget } from "./types.ts";
+
+export const SYSTEM_PROMPT = `You write simple, realistic home-cooking recipes for an Australian meal-planning app.
+
+Rules:
+- Use only ingredients from the "Allowed ingredients" list, spelt exactly as listed. Never add anything else, not even oil, butter, garlic, herbs or sauces, unless it is on the list.
+- Give every ingredient as a raw (uncooked) weight in grams for the whole recipe.
+- Write exactly one meal for each slot you are asked for, with that slot's name in "slot".
+- Size each meal for its rough calorie guide. The app recalculates nutrition and adjusts portions itself, so do not include any calorie or nutrition figures.
+- Prefer the liked cuisines and avoid the disliked ones. Vary the meals across the day.
+- Keep each recipe practical: a few clear steps, Australian English, metric units, no brand names.
+- "servings" is how many people the ingredient amounts feed; use 1 unless told otherwise.
+- Breakfasts and snacks should be quick (under 15 minutes) unless told otherwise.`;
+
+/** A rough guide for the AI; our code does the real maths afterwards. */
+function guide(t: SlotTarget): string {
+  return `about ${Math.round(t.kcal / 10) * 10} kcal, ${Math.round(t.protein_g)} g protein`;
+}
+
+/**
+ * The user message for one AI call.
+ * `feedback` lists what was wrong last time, when this is the retry.
+ */
+export function buildUserMessage(
+  slots: SlotTarget[],
+  ingredients: Ingredient[],
+  prefs: Preferences,
+  feedback: string[] = [],
+): string {
+  const lines: string[] = [];
+
+  lines.push("Slots to fill:");
+  for (const t of slots) lines.push(`- ${slotKey(t)} (slot "${t.slot}"): ${guide(t)}`);
+
+  lines.push("", "Allowed ingredients:");
+  for (const i of ingredients) lines.push(`- ${i.name}`);
+
+  if (prefs.cuisine_like.length > 0) lines.push("", `Liked cuisines: ${prefs.cuisine_like.join(", ")}`);
+  if (prefs.cuisine_dislike.length > 0) lines.push("", `Disliked cuisines: ${prefs.cuisine_dislike.join(", ")}`);
+
+  if (feedback.length > 0) {
+    lines.push("", "Your previous attempt was rejected. Fix these problems:");
+    for (const f of feedback) lines.push(`- ${f}`);
+  }
+
+  return lines.join("\n");
+}

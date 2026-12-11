@@ -4,6 +4,18 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 11 Dec 2026 | M3 model is `claude-haiku-5-5` (current Haiku), effort `medium`, with structured outputs (`output_config.format` from a zod schema) | Keeps the Haiku-tier decision; structured outputs guarantee the JSON shape, so retries are only for content problems |
+| 11 Dec 2026 | The AI only sees pantry items that matched a food confidently and aren't excluded, and must use those names exactly; salt, black pepper and water are always allowed | Every recipe ingredient then has nutrition data, and the pantry check is an exact name check instead of fuzzy guessing |
+| 11 Dec 2026 | Pantry items with no confident match, or excluded, are returned as `flags` for the user instead of being guessed | Follows "no confident match → flag it" |
+| 11 Dec 2026 | At most 2 AI calls per generation: the first, then one retry for only the meals that failed (bad JSON, wrong ingredient, exclusion, or needing more than 0.5×–1.5× scaling), with the reasons | Matches "retries once" and keeps cost and wait time bounded |
+| 11 Dec 2026 | Day split by slot weights breakfast 25, lunch 30, dinner 35, snack 10 (normalised); 1 meal = dinner, 2 = lunch and dinner, 3 = all; up to 3 snacks | Simple, predictable shares; slot targets always add up to the day |
+| 11 Dec 2026 | Rounding: 5 g steps, whole grams under 10 g, whole eggs; then the whole day is nudged back within ±5% if rounding pushed it out | Sensible amounts without breaking the hard ±5% rule |
+| 11 Dec 2026 | Portions are scaled on calories only; macros more than ±10% off produce warnings, not a block | Macros are a soft target in `docs/calorie-logic.md`; smarter per-ingredient fitting can come later |
+| 11 Dec 2026 | The daily limit (10 per rolling 24 hours, capped at 10 in SQL) counts every attempt in a `meal_generations` log, including failures | Failed attempts still cost an AI call; a log written only by SECURITY DEFINER functions can't be edited to dodge the limit |
+| 11 Dec 2026 | A day can be generated more than once; `meal_plans` keeps every version and the newest per date is current | Simple history, nothing overwritten |
+| 11 Dec 2026 | Until M4 the request carries the pantry, target and preferences; the function only checks the target against the absolute 1,200 kcal floor and the macro sum | The full per-user safe range needs the profile, which moves to the backend in M4 |
+| 11 Dec 2026 | Edge Function auth via `@supabase/server`'s `withSupabase({ auth: "user" })`; user data written as the signed-in user (RLS applies), food lookup with the admin client | Supabase's current recommended wrapper; the backend key is used only for the backend-only food tables |
+| 11 Dec 2026 | Deploy with `npx supabase@3 functions deploy --use-api` (no Docker); unit tests run with `deno test` | Works the same on Mac and Windows without installing Docker |
 | 11 Dec 2026 | FSANZ AFCD Release 3 is loaded by a script that turns the Excel file into a re-runnable SQL upsert file (`scripts/import-fsanz` → `supabase/seed/fsanz_foods.sql`), run in the SQL editor | No database password or service key on the import side; the same file loads any copy of the database |
 | 11 Dec 2026 | Generated FSANZ seed SQL is committed to the repo | Repo is private; the licence only asks for share-alike if the edited table is shared publicly |
 | 11 Dec 2026 | kcal per 100 g = FSANZ "energy with dietary fibre" kJ ÷ 4.184; carbs = "available carbohydrate, with sugar alcohols" | Uses FSANZ's own energy figure; available carbs is what the 4 kcal/g rule applies to |

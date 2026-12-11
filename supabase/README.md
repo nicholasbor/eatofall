@@ -7,6 +7,7 @@ Everything in the database is created from files in this folder (CLAUDE.md rule 
 | `migrations/` | Tables, indexes and functions. Named `YYYYMMDDHHMMSS_name.sql` so they sort in the order they must run | Once each, in order |
 | `seed/` | Reference data: FSANZ foods, food group rules, aliases, unit conversions. Every file is safe to run again | After the migrations, and again whenever a file changes |
 | `tests/` | SQL tests. They change nothing (the function tests roll back) | Any time |
+| `functions/` | Edge Functions (TypeScript on Deno): `generate-meals` (M3) | Deployed with the Supabase CLI |
 
 ## Setting up the database (Supabase SQL editor)
 
@@ -26,6 +27,57 @@ Then try the lookup:
 ```sql
 select rank, food_name, match_type, score, is_confident, kcal_per_100g, food_groups
 from match_ingredient('2 chicken thighs');
+```
+
+## M3: meal generation
+
+### 1. Database
+
+In the SQL editor, run these two files the same way as above:
+
+1. `migrations/20261211120000_meal_generation.sql`
+2. `tests/meal_generation_tests.sql`: should say **All meal generation tests passed**
+
+### 2. Claude API key and spending cap
+
+1. Sign in at https://platform.claude.com (the Claude Console; a separate account from claude.ai) and add a few dollars of credit under **Billing**.
+2. **Settings → Limits**: set a low monthly spend limit (e.g. US$5). Two users cost about US$0.20 a month.
+3. **API keys → Create key**, name it `eatofall-supabase`, and copy it.
+4. In Supabase: **Edge Functions → Secrets → Add new secret**: name `ANTHROPIC_API_KEY`, value the key. Save. The key never goes in the repo or the app (CLAUDE.md rule 4).
+
+### 3. Deploy the function (Mac Terminal or Windows PowerShell, from the repo root)
+
+```bash
+npx supabase@3 login
+npx supabase@3 functions deploy generate-meals --remote=ymlzgxjfiehgpqotjloh --use-api
+```
+
+`login` opens the browser once. `--use-api` bundles the function on Supabase's servers, so Docker isn't needed. Deploy again after any change to `functions/generate-meals/`.
+
+### 4. Try it
+
+1. **Authentication → Users → Add user → Create new user**: an email (it doesn't have to be real) and a password, with **Auto Confirm User** ticked.
+2. From the repo root: `node scripts/try-generate-meals/try.mjs`, then type that email and password.
+
+It prints a day of meals with the nutrition our code worked out. Edit `scripts/try-generate-meals/sample-request.json` to try other pantries, targets and exclusions (or copy it and pass the copy's path). Each try uses one of the user's 10 generations per 24 hours.
+
+To see what was saved:
+
+```sql
+select * from meal_generations order by started_at desc;   -- every attempt, with errors
+select * from meal_plans order by created_at desc;
+select r.name, r.kcal_per_serving, r.ingredients_json from recipes r order by r.created_at desc;
+```
+
+Function logs (errors, timings): **Edge Functions → generate-meals → Logs**.
+
+### Running the function's unit tests
+
+They need [Deno](https://docs.deno.com/runtime/getting_started/installation/) (Mac: `brew install deno`; Windows: `winget install DenoLand.Deno`). No database or API key needed: the AI and the food lookup are faked.
+
+```bash
+cd supabase/functions/generate-meals
+deno test
 ```
 
 ## Re-importing FSANZ data

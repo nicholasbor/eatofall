@@ -94,5 +94,6 @@ FSANZ licenses the Australian Food Composition Database under a licence based on
 - No FSANZ logo, and nothing implying FSANZ endorses the app
 - Our edited food table, if ever shared publicly, released under the same licence (the app's own code is not affected)
 - Open Food Facts data credited under its own open database licence
+- Foods FSANZ doesn't have are typed in from USDA FoodData Central (`supabase/seed/extra_foods.sql`), which is public domain; credit it anyway
 
 The licence page refers to an "additional term" it doesn't spell out; check with FSANZ before any public release.

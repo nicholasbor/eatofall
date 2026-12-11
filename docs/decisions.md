@@ -39,3 +39,4 @@ Newest first. Add a row for every new decision.
 | 11 Dec 2026 | Units switch by tapping a unit (cm, kg, ft, lb) next to a field; no separate Units section | Fewer controls on the profile screen; the whole form switches together |
 | 11 Dec 2026 | Custom calories and macros are set on the profile screen (not M4 Settings), in grams; carbs refill when calories, protein or fat change | Nick wanted it now; the safe range still blocks out-of-range targets |
 | 11 Dec 2026 | In-app theme choice (Match phone / Light / Dark) via a small icon on the profile screen, saved on the phone, applied with `Appearance.setColorScheme` | Lets each user override the phone; moves into a settings pop-up later |
+| 11 Dec 2026 | Custom targets: the user enters only protein, fat and carbs (g); calories = 4P + 9F + 4C, recalculated on every change | Calories and macros can never disagree; replaces typing calories and refilling carbs. The safe-range block applies to the worked-out calories |

@@ -11,7 +11,7 @@ import { ChipGroup, type ChipOption } from '../components/ChipGroup';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { TextField } from '../components/TextField';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { checkCustomTarget, customFormFrom, refillCarbs, type CustomForm } from '../logic/customTarget';
+import { checkCustomTarget, customFormFrom, customKcal, type CustomForm } from '../logic/customTarget';
 import type { ActivityLevel, Sex } from '../logic/energy';
 import { defaultMacros, type Macros } from '../logic/macros';
 import {
@@ -100,11 +100,10 @@ export function ProfileScreen() {
     setStatus('editing');
   }
 
-  /** Changes one custom field; calories, protein or fat also refill carbs. */
+  /** Changes one macro box; calories are worked out from the macros on the next draw. */
   function updateCustom(field: keyof CustomForm, value: string) {
     if (!form.custom) return;
-    const next = { ...form.custom, [field]: value };
-    update('custom', field === 'carbs_g' ? next : refillCarbs(next));
+    update('custom', { ...form.custom, [field]: value });
   }
 
   // useMemo re-runs the calculation only when the form changes.
@@ -125,7 +124,7 @@ export function ProfileScreen() {
 
   function setTargetMode(mode: TargetMode) {
     if (mode === 'suggested') update('custom', null);
-    else if (result?.ok && suggestedMacros && !form.custom) update('custom', customFormFrom(result.target_kcal, suggestedMacros));
+    else if (result?.ok && suggestedMacros && !form.custom) update('custom', customFormFrom(suggestedMacros));
   }
 
   async function onSave() {
@@ -145,6 +144,8 @@ export function ProfileScreen() {
 
   const units = form.units;
   const weightUnit = units === 'metric' ? 'kg' : 'lb';
+  // Your own calories, worked out from your macros (null until all three are numbers).
+  const ownKcal = form.custom ? customKcal(form.custom) : null;
 
   return (
     <ScrollView
@@ -304,22 +305,18 @@ export function ProfileScreen() {
             </>
           ) : (
             <>
-              <TextField
-                label="Calories"
-                value={form.custom.kcal}
-                onChangeText={(t) => updateCustom('kcal', t)}
-                unit="kcal"
-                keyboardType="number-pad"
-              />
-              <Text style={styles.bodySmall}>
-                Safe range for you: {formatKcal(result.range.min_target_kcal)}–{formatKcal(result.range.ceiling_kcal)} kcal.
-                Carbs fill in automatically when you change calories, protein or fat.
-              </Text>
+              {/* Calories always come from the macros, so they can't disagree. */}
+              <Text style={styles.display}>{ownKcal === null ? '–' : formatKcal(ownKcal)}</Text>
+              <Text style={styles.caption}>kcal a day, from your macros</Text>
               <View style={styles.row}>
                 <TextField label="Protein" value={form.custom.protein_g} onChangeText={(t) => updateCustom('protein_g', t)} unit="g" keyboardType="decimal-pad" />
                 <TextField label="Fat" value={form.custom.fat_g} onChangeText={(t) => updateCustom('fat_g', t)} unit="g" keyboardType="decimal-pad" />
                 <TextField label="Carbs" value={form.custom.carbs_g} onChangeText={(t) => updateCustom('carbs_g', t)} unit="g" keyboardType="decimal-pad" />
               </View>
+              <Text style={styles.bodySmall}>
+                Protein and carbs are 4 kcal per gram, fat is 9. Safe range for you:{' '}
+                {formatKcal(result.range.min_target_kcal)}–{formatKcal(result.range.ceiling_kcal)} kcal.
+              </Text>
               {custom && !custom.ok
                 ? custom.errors.map((error) => (
                     <Text key={error.code} style={styles.body}>

@@ -87,21 +87,25 @@ describe('ProfileScreen', () => {
     expect(screen.getByLabelText('Current weight in kg')).toBeTruthy();
   });
 
-  it('lets you set your own target, but only inside the safe range', async () => {
+  it('works out your own calories from your macros, inside the safe range only', async () => {
     await render(<ProfileScreen />);
     await fillIn('75', '01/01/2099');
     await fireEvent.press(screen.getByText('Set my own'));
-    // Too low for this body: blocked, and Save is disabled
-    await fireEvent.changeText(screen.getByLabelText('Calories in kcal'), '1500');
-    expect(screen.getByText(/Your own target needs to be between/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Protein in g'), '160');
+    await fireEvent.changeText(screen.getByLabelText('Fat in g'), '70');
+    // Too few calories for this body: 4 × 160 + 9 × 70 + 4 × 100 = 1,670
+    await fireEvent.changeText(screen.getByLabelText('Carbs in g'), '100');
+    expect(screen.getByText('1,670')).toBeTruthy();
+    expect(screen.getByText(/These macros come to 1,670 kcal/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save profile' }).props.accessibilityState).toMatchObject({ disabled: true });
-    // Back inside the range: carbs refill, and it saves
-    await fireEvent.changeText(screen.getByLabelText('Calories in kcal'), '2600');
-    expect(screen.queryByText(/Your own target needs to be between/)).toBeNull();
+    // 4 × 160 + 9 × 70 + 4 × 250 = 2,270: inside the range, so it saves
+    await fireEvent.changeText(screen.getByLabelText('Carbs in g'), '250');
+    expect(screen.getByText('2,270')).toBeTruthy();
+    expect(screen.queryByText(/These macros come to/)).toBeNull();
     await fireEvent.press(screen.getByText('Save profile'));
     expect(await screen.findByText('Saved')).toBeTruthy();
     const saved = JSON.parse((await AsyncStorage.getItem('eatofall.profile.v1')) as string);
-    expect(saved.custom.target_kcal).toBe(2600);
+    expect(saved.custom).toEqual({ target_kcal: 2270, macros: { protein_g: 160, fat_g: 70, carbs_g: 250 } });
   });
 
   it('cycles the theme from the small toggle and remembers it', async () => {

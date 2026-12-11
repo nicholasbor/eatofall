@@ -158,7 +158,7 @@ describe('profileToForm and switchUnits', () => {
 
   it('fills a saved custom target back into the form', () => {
     const form = profileToForm({ ...profile, custom: { target_kcal: 1800, macros: { protein_g: 140, fat_g: 60, carbs_g: 175 } } });
-    expect(form.custom).toEqual({ kcal: '1800', protein_g: '140', fat_g: '60', carbs_g: '175' });
+    expect(form.custom).toEqual({ protein_g: '140', fat_g: '60', carbs_g: '175' });
   });
 
   it('converts typed values when the units change', () => {

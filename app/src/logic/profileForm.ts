@@ -189,7 +189,6 @@ export function profileToForm(profile: Profile): ProfileForm {
     goal_date: profile.goal.goal_date ? formatAuDate(profile.goal.goal_date) : '',
     custom: profile.custom
       ? {
-          kcal: String(Math.round(profile.custom.target_kcal)),
           protein_g: String(Math.round(profile.custom.macros.protein_g)),
           fat_g: String(Math.round(profile.custom.macros.fat_g)),
           carbs_g: String(Math.round(profile.custom.macros.carbs_g)),

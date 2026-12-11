@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { checkCustomTarget, customFormFrom, refillCarbs } from './customTarget';
+import { checkCustomTarget, customFormFrom, customKcal } from './customTarget';
 import { calcTarget } from './target';
 
 // The worked example: safe range 2,069–2,897 kcal.
@@ -12,69 +12,62 @@ const result = calcTarget({
 if (!result.ok) throw new Error('expected ok');
 const target = result;
 
+describe('customKcal', () => {
+  it('works out calories from the macros (4 / 9 / 4 kcal per gram)', () => {
+    // 4 × 160 + 9 × 70 + 4 × 250 = 2,270
+    expect(customKcal({ protein_g: '160', fat_g: '70', carbs_g: '250' })).toBe(2270);
+  });
+
+  it('is null until every box is a number', () => {
+    expect(customKcal({ protein_g: '160', fat_g: '', carbs_g: '250' })).toBeNull();
+  });
+});
+
 describe('checkCustomTarget', () => {
-  it('accepts a target in the safe range with macros that add up', () => {
-    // 4 × 160 + 4 × 250 + 9 × 70 = 2,270 kcal
-    const check = checkCustomTarget({ kcal: '2300', protein_g: '160', fat_g: '70', carbs_g: '250' }, target, 80);
-    expect(check).toEqual({
+  it('accepts macros whose calories are in the safe range', () => {
+    expect(checkCustomTarget({ protein_g: '160', fat_g: '70', carbs_g: '250' }, target, 80)).toEqual({
       ok: true,
-      target_kcal: 2300,
+      target_kcal: 2270,
       macros: { protein_g: 160, fat_g: 70, carbs_g: 250 },
       warnings: [],
     });
   });
 
-  it('blocks a target below TDEE − max deficit', () => {
-    const check = checkCustomTarget({ kcal: '1800', protein_g: '150', fat_g: '60', carbs_g: '165' }, target, 80);
+  it('blocks macros that add up to less than TDEE − max deficit', () => {
+    // 4 × 150 + 9 × 60 + 4 × 200 = 1,940, under 2,069
+    const check = checkCustomTarget({ protein_g: '150', fat_g: '60', carbs_g: '200' }, target, 80);
     expect(check.ok).toBe(false);
     if (check.ok) return;
-    expect(check.errors[0].code).toBe('KCAL_OUTSIDE_SAFE_RANGE');
+    const error = check.errors[0];
+    expect(error.code).toBe('KCAL_OUTSIDE_SAFE_RANGE');
+    if (error.code !== 'KCAL_OUTSIDE_SAFE_RANGE') return;
+    expect(error.kcal).toBe(1940);
   });
 
-  it('blocks a target above the ceiling', () => {
-    const check = checkCustomTarget({ kcal: '3000', protein_g: '150', fat_g: '100', carbs_g: '375' }, target, 80);
-    expect(check.ok).toBe(false);
+  it('blocks macros that add up to more than the ceiling', () => {
+    // 4 × 200 + 9 × 100 + 4 × 300 = 2,900, over 2,897
+    expect(checkCustomTarget({ protein_g: '200', fat_g: '100', carbs_g: '300' }, target, 80).ok).toBe(false);
   });
 
-  it('blocks macros more than 5% away from the target', () => {
-    const check = checkCustomTarget({ kcal: '2300', protein_g: '160', fat_g: '70', carbs_g: '150' }, target, 80);
-    expect(check.ok).toBe(false);
-    if (check.ok) return;
-    expect(check.errors.map((e) => e.code)).toEqual(['MACROS_DONT_ADD_UP']);
+  it('needs numbers in every box', () => {
+    expect(checkCustomTarget({ protein_g: '', fat_g: '70', carbs_g: '250' }, target, 80)).toEqual({
+      ok: false,
+      errors: [{ code: 'MACROS_NOT_NUMBERS' }],
+    });
   });
 
-  it('needs numbers', () => {
-    const blankKcal = checkCustomTarget({ kcal: '', protein_g: '1', fat_g: '1', carbs_g: '1' }, target, 80);
-    expect(blankKcal).toEqual({ ok: false, errors: [{ code: 'KCAL_NOT_A_NUMBER' }] });
-    const blankMacro = checkCustomTarget({ kcal: '2300', protein_g: '', fat_g: '70', carbs_g: '250' }, target, 80);
-    expect(blankMacro).toEqual({ ok: false, errors: [{ code: 'MACROS_NOT_NUMBERS' }] });
-  });
-
-  it('passes on soft warnings without blocking', () => {
-    // 4 × 50 + 4 × 470 + 9 × 30 = 2,350 kcal
-    const check = checkCustomTarget({ kcal: '2300', protein_g: '50', fat_g: '30', carbs_g: '470' }, target, 80);
+  it('warns, but does not block, on low protein or fat', () => {
+    // 4 × 50 + 9 × 30 + 4 × 470 = 2,350
+    const check = checkCustomTarget({ protein_g: '50', fat_g: '30', carbs_g: '470' }, target, 80);
     expect(check.ok).toBe(true);
     if (!check.ok) return;
     expect(check.warnings).toEqual(['PROTEIN_LOW', 'FAT_LOW']);
   });
 });
 
-describe('refillCarbs', () => {
-  it('fills carbs with the calories left over', () => {
-    // 2,300 − 4 × 160 − 9 × 70 = 1,030 kcal = 257.5 g, shown as 258
-    expect(refillCarbs({ kcal: '2300', protein_g: '160', fat_g: '70', carbs_g: '' }).carbs_g).toBe('258');
-  });
-
-  it('leaves the form alone until protein and fat are numbers', () => {
-    const form = { kcal: '2300', protein_g: '', fat_g: '70', carbs_g: '200' };
-    expect(refillCarbs(form)).toBe(form);
-  });
-});
-
 describe('customFormFrom', () => {
-  it('rounds the suggested values into the boxes', () => {
-    expect(customFormFrom(2758.9, { protein_g: 128, fat_g: 76.64, carbs_g: 344.6 })).toEqual({
-      kcal: '2759',
+  it('rounds the suggested macros into the boxes', () => {
+    expect(customFormFrom({ protein_g: 128, fat_g: 76.64, carbs_g: 344.6 })).toEqual({
       protein_g: '128',
       fat_g: '77',
       carbs_g: '345',

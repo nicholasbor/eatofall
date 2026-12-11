@@ -62,14 +62,10 @@ export function targetErrorMessage(error: TargetError, units: UnitSystem): strin
 
 export function customErrorMessage(error: CustomError): string {
   switch (error.code) {
-    case 'KCAL_NOT_A_NUMBER':
-      return 'Enter your daily calories as a number.';
-    case 'KCAL_OUTSIDE_SAFE_RANGE':
-      return `Your own target needs to be between ${formatKcal(error.min_kcal)} and ${formatKcal(error.max_kcal)} kcal, the safe range for your body and activity.`;
     case 'MACROS_NOT_NUMBERS':
       return 'Enter protein, fat and carbs in grams.';
-    case 'MACROS_DONT_ADD_UP':
-      return `Your macros add up to ${formatKcal(error.macros_kcal)} kcal. They need to be within 5% of ${formatKcal(error.target_kcal)} kcal.`;
+    case 'KCAL_OUTSIDE_SAFE_RANGE':
+      return `These macros come to ${formatKcal(error.kcal)} kcal. Adjust them to land between ${formatKcal(error.min_kcal)} and ${formatKcal(error.max_kcal)} kcal, the safe range for your body and activity.`;
   }
 }
 

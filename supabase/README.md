@@ -36,7 +36,8 @@ from match_ingredient('2 chicken thighs');
 In the SQL editor, run these two files the same way as above:
 
 1. `migrations/20261211120000_meal_generation.sql`
-2. `tests/meal_generation_tests.sql`: should say **All meal generation tests passed**
+2. `migrations/20261211130000_table_grants.sql` (table rights for the API roles; newer Supabase projects don't grant them automatically)
+3. `tests/meal_generation_tests.sql`: should say **All meal generation tests passed**
 
 ### 2. Claude API key and spending cap
 

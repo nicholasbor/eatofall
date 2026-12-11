@@ -4,6 +4,7 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 11 Dec 2026 | Every migration grants table rights explicitly (`service_role` reads the food tables; `authenticated` gets select/insert/update/delete on its own tables, select on `meal_generations`) | Newer Supabase projects don't auto-grant the API roles on new public tables; RLS still limits which rows |
 | 11 Dec 2026 | M3 model is `claude-haiku-5-5` (current Haiku), effort `medium`, with structured outputs (`output_config.format` from a zod schema) | Keeps the Haiku-tier decision; structured outputs guarantee the JSON shape, so retries are only for content problems |
 | 11 Dec 2026 | The AI only sees pantry items that matched a food confidently and aren't excluded, and must use those names exactly; salt, black pepper and water are always allowed | Every recipe ingredient then has nutrition data, and the pantry check is an exact name check instead of fuzzy guessing |
 | 11 Dec 2026 | Pantry items with no confident match, or excluded, are returned as `flags` for the user instead of being guessed | Follows "no confident match → flag it" |

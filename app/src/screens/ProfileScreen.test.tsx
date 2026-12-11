@@ -17,7 +17,8 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 /** A date `days` from now, as DD/MM/YYYY. */
 function inDays(days: number): string {
   const d = new Date(Date.now() + days * 86_400_000);
-  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
 async function fillIn(goalWeight: string, goalDate: string) {
@@ -62,5 +63,39 @@ describe('ProfileScreen', () => {
     expect(await screen.findByText('Saved')).toBeTruthy();
     const saved = JSON.parse((await AsyncStorage.getItem('eatofall.profile.v1')) as string);
     expect(saved).toMatchObject({ sex: 'male', height_cm: 180, weight_kg: 80, birth_date: '1990-01-01' });
+  });
+
+  it('adds the slashes in a date as you type', async () => {
+    await render(<ProfileScreen />);
+    await screen.findByText('Your profile');
+    await fireEvent.changeText(screen.getByLabelText('Date of birth'), '01011990');
+    expect(screen.getByDisplayValue('01/01/1990')).toBeTruthy();
+  });
+
+  it('switches units when you tap kg', async () => {
+    await render(<ProfileScreen />);
+    await fillIn('75', '01/01/2099');
+    await fireEvent.press(screen.getAllByLabelText('Switch to pounds, feet and inches')[0]);
+    expect(screen.getByLabelText('Current weight in lb').props.value).toBe('176.4');
+    expect(screen.getByLabelText('Height in ft').props.value).toBe('5');
+    await fireEvent.press(screen.getAllByLabelText('Switch to centimetres and kilograms')[0]);
+    expect(screen.getByLabelText('Current weight in kg')).toBeTruthy();
+  });
+
+  it('lets you set your own target, but only inside the safe range', async () => {
+    await render(<ProfileScreen />);
+    await fillIn('75', '01/01/2099');
+    await fireEvent.press(screen.getByText('Set my own'));
+    // Too low for this body: blocked, and Save is disabled
+    await fireEvent.changeText(screen.getByLabelText('Calories in kcal'), '1500');
+    expect(screen.getByText(/Your own target needs to be between/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save profile' }).props.accessibilityState).toMatchObject({ disabled: true });
+    // Back inside the range: carbs refill, and it saves
+    await fireEvent.changeText(screen.getByLabelText('Calories in kcal'), '2600');
+    expect(screen.queryByText(/Your own target needs to be between/)).toBeNull();
+    await fireEvent.press(screen.getByText('Save profile'));
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    const saved = JSON.parse((await AsyncStorage.getItem('eatofall.profile.v1')) as string);
+    expect(saved.custom.target_kcal).toBe(2600);
   });
 });

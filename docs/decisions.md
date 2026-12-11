@@ -36,3 +36,5 @@ Newest first. Add a row for every new decision.
 | 11 Dec 2026 | Until M4, the profile is saved on the phone with AsyncStorage (`app/src/storage/profileStorage.ts`) | M1 runs with no backend; only one file changes when it moves behind `api.ts` |
 | 11 Dec 2026 | Profile stores date of birth, not age; dates are typed as DD/MM/YYYY | Age stays right as birthdays pass; a date picker can come later |
 | 11 Dec 2026 | Screen tests use React Native Testing Library | Checks blocks and saving without a phone |
+| 11 Dec 2026 | Units switch by tapping a unit (cm, kg, ft, lb) next to a field; no separate Units section | Fewer controls on the profile screen; the whole form switches together |
+| 11 Dec 2026 | Custom calories and macros are set on the profile screen (not M4 Settings), in grams; carbs refill when calories, protein or fat change | Nick wanted it now; the safe range still blocks out-of-range targets |

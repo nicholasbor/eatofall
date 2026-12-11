@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   EMPTY_FORM,
   formatAuDate,
+  formatDateInput,
   parseAuDate,
   parseNumber,
   parseProfileForm,
@@ -39,6 +40,27 @@ describe('dates', () => {
 
   it('formats dates back to DD/MM/YYYY', () => {
     expect(formatAuDate('2027-02-05')).toBe('05/02/2027');
+  });
+});
+
+describe('formatDateInput', () => {
+  it('adds slashes as digits are typed', () => {
+    expect(formatDateInput('1')).toBe('1');
+    expect(formatDateInput('11')).toBe('11');
+    expect(formatDateInput('111')).toBe('11/1');
+    expect(formatDateInput('1112')).toBe('11/12');
+    expect(formatDateInput('11122')).toBe('11/12/2');
+    expect(formatDateInput('11122026')).toBe('11/12/2026');
+  });
+
+  it('lets backspace remove a slash', () => {
+    // '11/1' → backspace → '11/' → shown as '11'
+    expect(formatDateInput('11/')).toBe('11');
+  });
+
+  it('ignores other characters and extra digits', () => {
+    expect(formatDateInput('11/12/2026')).toBe('11/12/2026');
+    expect(formatDateInput('11-12-20261')).toBe('11/12/2026');
   });
 });
 
@@ -131,6 +153,12 @@ describe('profileToForm and switchUnits', () => {
     expect(form.height_in).toBe('5');
     expect(form.weight).toBe('154.3');
     expect(form.goal_date).toBe('30/06/2027');
+    expect(form.custom).toBeNull();
+  });
+
+  it('fills a saved custom target back into the form', () => {
+    const form = profileToForm({ ...profile, custom: { target_kcal: 1800, macros: { protein_g: 140, fat_g: 60, carbs_g: 175 } } });
+    expect(form.custom).toEqual({ kcal: '1800', protein_g: '140', fat_g: '60', carbs_g: '175' });
   });
 
   it('converts typed values when the units change', () => {

@@ -10,7 +10,7 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
 - [x] **M1 — Calorie calculator:** profile screen and target calculation with guardrails (`docs/calorie-logic.md`), on the phone only, with unit tests including the worked example
   - [x] Calculator logic and unit tests in `app/src/logic/` (`energy.ts`, `target.ts`, `macros.ts`)
   - [x] Profile screen showing the target and blocking unsafe goals (`app/src/screens/ProfileScreen.tsx`), saved on the phone
-  - [ ] Editing a custom calorie target and custom macros: moves to the Settings screen in M4 (the logic is already in `target.ts` and `macros.ts`)
+  - [x] Custom calorie target and macros (grams) on the profile screen, blocked outside the safe range
 - [ ] **M2 — Nutrition database:** import FSANZ data into Postgres; build alias, unit-conversion and food-group tags; write the ingredient lookup in SQL
 - [ ] **M3 — Meal generation:** Edge Function that calls the LLM, validates JSON, enforces exclusions, matches ingredients, scales portions
 - [ ] **M4 — Connect and ship:** sign-in, pantry, preferences, Today, meal detail, saved recipes and settings screens; `api.ts` wired to the backend; build a signed APK and install on both phones

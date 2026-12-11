@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
 
@@ -10,11 +10,26 @@ interface Props {
   placeholder?: string;
   /** Shown after the box, e.g. "kg". */
   unit?: string;
+  /** If given, the unit becomes a button (e.g. tap "kg" to switch to lb). */
+  onUnitPress?: () => void;
+  /** What the unit button does, for screen readers, e.g. "Switch to pounds". */
+  unitPressLabel?: string;
   keyboardType?: KeyboardTypeOptions;
+  maxLength?: number;
 }
 
 /** A labelled text box with an optional unit after it. */
-export function TextField({ label, value, onChangeText, placeholder, unit, keyboardType }: Props) {
+export function TextField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  unit,
+  onUnitPress,
+  unitPressLabel,
+  keyboardType,
+  maxLength,
+}: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   return (
@@ -28,9 +43,22 @@ export function TextField({ label, value, onChangeText, placeholder, unit, keybo
           placeholder={placeholder}
           placeholderTextColor={theme.colors.onSurfaceMuted}
           keyboardType={keyboardType}
+          maxLength={maxLength}
           accessibilityLabel={unit ? `${label} in ${unit}` : label}
         />
-        {unit ? <Text style={styles.unit}>{unit}</Text> : null}
+        {unit && onUnitPress ? (
+          <Pressable
+            onPress={onUnitPress}
+            accessibilityRole="button"
+            accessibilityLabel={unitPressLabel}
+            android_ripple={{ color: theme.colors.primary }}
+            style={styles.unitButton}
+          >
+            <Text style={styles.unitButtonText}>{unit} ⇄</Text>
+          </Pressable>
+        ) : unit ? (
+          <Text style={styles.unit}>{unit}</Text>
+        ) : null}
       </View>
     </View>
   );
@@ -51,5 +79,16 @@ function makeStyles({ colors, typography, spacing, radius, touchTarget }: Theme)
       color: colors.onBackground,
     },
     unit: { ...typography.body, color: colors.onSurfaceMuted },
+    unitButton: {
+      minHeight: touchTarget,
+      minWidth: touchTarget,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.sm,
+      backgroundColor: colors.primaryContainer,
+      overflow: 'hidden',
+    },
+    unitButtonText: { ...typography.label, color: colors.onPrimaryContainer },
   });
 }

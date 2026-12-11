@@ -9,7 +9,9 @@ import { BASICS, buildOffer } from "./pantry.ts";
 import { buildUserMessage, SYSTEM_PROMPT } from "./prompt.ts";
 import type { AiMeal, AiPlan } from "./recipeSchema.ts";
 import type { GenerateMealsRequest } from "./request.ts";
-import { fitDay, kcalOnTarget, MACRO_TOLERANCE, scaleMeal } from "./scaling.ts";
+import { fitDay, kcalOnTarget, MACRO_TOLERANCE, roundGrams, scaleMeal } from "./scaling.ts";
+import { fitMacros } from "./macroFit.ts";
+import { normaliseName } from "./names.ts";
 import { slotTargets } from "./slots.ts";
 import type { CheckedItem } from "./checks.ts";
 import type { Flag, Food, Macros, PlannedMeal, Preferences, SlotTarget } from "./types.ts";
@@ -127,9 +129,18 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps): Promise<Plan
     };
   }
 
-  // 3. Fine-tune the whole day so rounding can't push it outside ±5%
   const ordered = targets.map((t) => done.get(slotKey(t))!);
-  const fitted = fitDay(ordered.map((d) => ({ items: d.items, servings: d.meal.servings })), req.target);
+
+  // 3a. Nudge ingredient amounts so protein, fat and carbs get closer to target
+  //     (macroFit.ts), then round them again to sensible amounts
+  const isBasic = (item: CheckedItem) => offer.allowed.get(normaliseName(item.name))?.basic ?? false;
+  const macroFitted = fitMacros(
+    ordered.map((d) => ({ items: d.items, servings: d.meal.servings, kcal: d.target.kcal, fixed: isBasic })),
+    req.target,
+  ).map((items) => items.map((i) => ({ ...i, grams: roundGrams(i.food, i.grams) })));
+
+  // 3b. Then make sure rounding hasn't pushed the day's calories outside ±5%
+  const fitted = fitDay(ordered.map((d, i) => ({ items: macroFitted[i], servings: d.meal.servings })), req.target);
   if (!fitted) {
     return {
       ok: false,

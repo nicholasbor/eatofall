@@ -57,7 +57,7 @@ Validate with a schema (e.g. zod) before using it.
 
 Scale each meal by `target ÷ calculated calories`, round to sensible amounts (5 g steps, whole eggs), and recalculate. If a meal needs scaling beyond 0.5×–1.5×, regenerate it instead.
 
-As built in M3 (`supabase/functions/generate-meals/`): the day is split into slot targets (breakfast 25, lunch 30, dinner 35, snack 10, normalised to the chosen slots); each meal is scaled to its slot; amounts under 10 g round to whole grams; then, if rounding pushed the day outside ±5%, all meals are rescaled together (up to 3 rounds). Macros are not fitted yet: more than ±10% off gives a warning.
+As built in M3 (`supabase/functions/generate-meals/`): the day is split into slot targets (breakfast 25, lunch 30, dinner 35, snack 10, normalised to the chosen slots); each meal is scaled to its slot; amounts under 10 g round to whole grams; then, if rounding pushed the day outside ±5%, all meals are rescaled together (up to 3 rounds). After calorie scaling, `macroFit.ts` gives every ingredient (not salt, pepper or water) its own multiplier between 0.5× and 1.5×, chosen by least squares so the day's protein, fat and carbs land near target while each meal keeps its calorie share; amounts are then rounded again. Macros still more than ±10% off give a warning. On the first live day (fat +18%, carbs −14%, protein −11%) this gives fat +2%, carbs −5%, protein −6%.
 
 ## Servings
 

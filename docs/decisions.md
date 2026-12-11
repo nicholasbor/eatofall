@@ -4,6 +4,7 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 11 Dec 2026 | Macros are fitted in code: each ingredient (except salt, pepper, water) gets a multiplier within 0.5×–1.5×, chosen by least squares on the day's protein, fat and carbs plus each meal's calories; the AI also gets fat and carb guides per meal | The first live day was fat +18% with calories spot on; only code can hit macros reliably (rule 1), and per-ingredient bounds keep recipes recognisable |
 | 11 Dec 2026 | Every migration grants table rights explicitly (`service_role` reads the food tables; `authenticated` gets select/insert/update/delete on its own tables, select on `meal_generations`) | Newer Supabase projects don't auto-grant the API roles on new public tables; RLS still limits which rows |
 | 11 Dec 2026 | M3 model is `claude-haiku-5-5` (current Haiku), effort `medium`, with structured outputs (`output_config.format` from a zod schema) | Keeps the Haiku-tier decision; structured outputs guarantee the JSON shape, so retries are only for content problems |
 | 11 Dec 2026 | The AI only sees pantry items that matched a food confidently and aren't excluded, and must use those names exactly; salt, black pepper and water are always allowed | Every recipe ingredient then has nutrition data, and the pantry check is an exact name check instead of fuzzy guessing |
@@ -11,7 +12,7 @@ Newest first. Add a row for every new decision.
 | 11 Dec 2026 | At most 2 AI calls per generation: the first, then one retry for only the meals that failed (bad JSON, wrong ingredient, exclusion, or needing more than 0.5×–1.5× scaling), with the reasons | Matches "retries once" and keeps cost and wait time bounded |
 | 11 Dec 2026 | Day split by slot weights breakfast 25, lunch 30, dinner 35, snack 10 (normalised); 1 meal = dinner, 2 = lunch and dinner, 3 = all; up to 3 snacks | Simple, predictable shares; slot targets always add up to the day |
 | 11 Dec 2026 | Rounding: 5 g steps, whole grams under 10 g, whole eggs; then the whole day is nudged back within ±5% if rounding pushed it out | Sensible amounts without breaking the hard ±5% rule |
-| 11 Dec 2026 | Portions are scaled on calories only; macros more than ±10% off produce warnings, not a block | Macros are a soft target in `docs/calorie-logic.md`; smarter per-ingredient fitting can come later |
+| 11 Dec 2026 | Portions are scaled on calories first; macros more than ±10% off produce warnings, not a block (macro fitting added later the same day, see above) | Macros are a soft target in `docs/calorie-logic.md` |
 | 11 Dec 2026 | The daily limit (10 per rolling 24 hours, capped at 10 in SQL) counts every attempt in a `meal_generations` log, including failures | Failed attempts still cost an AI call; a log written only by SECURITY DEFINER functions can't be edited to dodge the limit |
 | 11 Dec 2026 | A day can be generated more than once; `meal_plans` keeps every version and the newest per date is current | Simple history, nothing overwritten |
 | 11 Dec 2026 | Until M4 the request carries the pantry, target and preferences; the function only checks the target against the absolute 1,200 kcal floor and the macro sum | The full per-user safe range needs the profile, which moves to the backend in M4 |

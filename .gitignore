@@ -1,0 +1,22 @@
+# Root ignores. The Expo app has its own app/.gitignore.
+
+# Environment files: secrets never go in git (CLAUDE.md rule 4)
+.env
+.env*.local
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+
+# Supabase CLI local state
+supabase/.branches/
+supabase/.temp/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log

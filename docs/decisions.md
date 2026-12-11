@@ -25,3 +25,4 @@ Newest first. Add a row for every new decision.
 | 9 Dec 2026 | AI-generated recipes, calories calculated in code | AI is good at recipes, unreliable at arithmetic |
 | 9 Dec 2026 | Haiku-tier model | About US$0.20/month for 2 users; quality is enough when code does the maths |
 | 9 Dec 2026 | Distribute by direct APK install for 2 users | No Play Store fee or review needed yet |
+| 11 Dec 2026 | Supabase URL and publishable key committed in `app/.env.example` as `EXPO_PUBLIC_*` vars; `.env` is git-ignored | Publishable keys are public by design; secret keys stay on the backend only |

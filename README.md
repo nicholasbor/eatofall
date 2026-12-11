@@ -6,6 +6,7 @@ EATOFALL (placeholder name) is an Android app that turns body metrics and a goal
 
 ```bash
 cd app
+cp .env.example .env   # Supabase URL and publishable key
 npm install
 npm start          # then scan the QR code with Expo Go on your phone
 npm test           # unit tests

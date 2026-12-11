@@ -12,3 +12,7 @@ npm start          # then scan the QR code with Expo Go on your phone
 npm test           # unit tests
 npm run typecheck  # TypeScript check
 ```
+
+## Database
+
+The Supabase schema, seed data and SQL tests live in `supabase/`; see `supabase/README.md` for how to set up the database.

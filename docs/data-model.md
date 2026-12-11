@@ -1,6 +1,6 @@
 # Data model (draft)
 
-Fifteen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth), so the schema moves unchanged to the self-built backend. The schema lives as SQL migration files in `supabase/migrations/`.
+Sixteen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth), so the schema moves unchanged to the self-built backend. The schema lives as SQL migration files in `supabase/migrations/`.
 
 | Table | Key columns | Purpose |
 | --- | --- | --- |
@@ -14,10 +14,11 @@ Fifteen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth
 | `food_group_rules` | rule_id, tag, classification_pattern, name_pattern, exclude_name_pattern | Rules that tag foods; `refresh_food_tags()` applies them (M2) |
 | `food_group_overrides` | source_key, tag, action, note | Adds or removes one tag on one food when the rules get it wrong (M2) |
 | `pantry_items` | user_id, food_id, added_on | Each user's own pantry |
-| `recipes` | recipe_id, user_id, name, cuisine, servings, ingredients_json, steps_json, kcal_per_serving, protein_g, fat_g, carbs_g | Every generated recipe, so it can be reused |
+| `recipes` | recipe_id, user_id, name, cuisine, servings, ingredients_json, steps_json, prep_minutes, kcal_per_serving, protein_g, fat_g, carbs_g, source, model | Every generated recipe, so it can be reused; nutrition is per serving and calculated by our code (M3) |
 | `saved_recipes` | user_id, recipe_id, liked, saved_on | Likes and saves; reused without an AI call |
-| `meal_plans` | plan_id, user_id, plan_date, target_kcal, total_kcal | One row per planned day; also used for rate limits |
-| `meal_plan_entries` | plan_id, slot, recipe_id, batch_id, servings, locked | What fills each meal or snack slot |
+| `meal_plans` | plan_id, user_id, generation_id, plan_date, target_kcal/protein/fat/carbs, total_kcal/protein/fat/carbs | One row per generated day; a date can have several, the newest is current (M3) |
+| `meal_plan_entries` | plan_id, slot, position, recipe_id, batch_id, servings, locked | What fills each meal or snack slot; position numbers snacks (M3) |
+| `meal_generations` | generation_id, user_id, started_at, finished_at, status, error, ai_calls | Every call to `/generate-meals`, good or failed; the daily limit counts it. Written only by SECURITY DEFINER functions (M3) |
 | `batch_cooks` | batch_id, user_id, recipe_id, cooked_on, portions, frozen | One batch-cooked recipe and its portions (V2) |
 
 ## Notes
@@ -26,4 +27,5 @@ Fifteen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth
 - `pg_trgm` (in the `extensions` schema) does fuzzy ingredient matching on `foods.search_name` and `food_aliases.alias`.
 - Nutrition reference tables (`foods`, aliases, units, tags, rules) have RLS on with no policies: only the backend's service_role reads them. `match_ingredient(name, limit)` and `refresh_food_tags()` can only be run by service_role.
 - `foods.search_name` and `foods.kcal_per_100g` are generated columns: `normalise_food_name(name)` and kJ ÷ 4.184.
+- M3 functions: `match_ingredients(names[])` (service_role only) returns the best confident food per name in one call; `start_meal_generation(limit)` enforces 10 per rolling 24 hours (raises SQLSTATE `P0429`); `save_meal_plan(generation_id, plan_json)` saves recipes, plan and entries in one transaction as the signed-in user; `fail_meal_generation()` logs failures.
 - `goal_type`, `activity_level`, `unit_system` and `user_preferences.kind` should be Postgres enums or check constraints.

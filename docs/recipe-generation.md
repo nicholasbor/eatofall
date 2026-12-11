@@ -12,7 +12,24 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 6. Portions are scaled so the day lands within ±5% of the calorie target and about ±10% of each macro.
 7. The backend returns the meals with calculated nutrition per serving.
 
-## JSON contract (draft)
+## Request (M3)
+
+`POST /generate-meals` needs a signed-in user (`Authorization: Bearer <JWT>`). Until M4 the app sends everything in the body:
+
+```json
+{
+  "plan_date": "2026-12-12",
+  "target": { "kcal": 2000, "protein_g": 150, "fat_g": 60, "carbs_g": 215 },
+  "meals_per_day": 3,
+  "snacks_per_day": 1,
+  "pantry": ["rolled oats", "milk", "banana", "chicken breast"],
+  "preferences": { "cuisine_like": ["Thai"], "cuisine_dislike": [], "exclude_food": [], "exclude_group": ["lactose"] }
+}
+```
+
+`kcal` must be 1,200–6,000 and `4P + 9F + 4C` within ±5% of it. Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `warnings` for macros more than ±10% off, `flags` for pantry items left out); 400 bad request; 422 when no valid plan could be made (with `problems`); 429 over the daily limit. Saved recipes are not reused yet (step 2 comes with M4).
+
+## JSON contract
 
 ```json
 {
@@ -39,6 +56,8 @@ Validate with a schema (e.g. zod) before using it.
 ## Portion scaling
 
 Scale each meal by `target ÷ calculated calories`, round to sensible amounts (5 g steps, whole eggs), and recalculate. If a meal needs scaling beyond 0.5×–1.5×, regenerate it instead.
+
+As built in M3 (`supabase/functions/generate-meals/`): the day is split into slot targets (breakfast 25, lunch 30, dinner 35, snack 10, normalised to the chosen slots); each meal is scaled to its slot; amounts under 10 g round to whole grams; then, if rounding pushed the day outside ±5%, all meals are rescaled together (up to 3 rounds). Macros are not fitted yet: more than ±10% off gives a warning.
 
 ## Servings
 

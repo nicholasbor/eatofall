@@ -1,0 +1,184 @@
+// Tests for the whole flow in plan.ts, with a fake AI and a fake food lookup,
+// so they run offline, cost nothing and give the same answer every time.
+
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { type AiResult, generatePlan, type PlanDeps, type PlanInput } from "../plan.ts";
+import type { AiMeal } from "../recipeSchema.ts";
+import { fakeMatch, NO_PREFS } from "./fixtures.ts";
+
+const REQUEST: PlanInput = {
+  plan_date: "2026-12-12",
+  target: { kcal: 2000, protein_g: 150, fat_g: 60, carbs_g: 215 },
+  meals_per_day: 3,
+  snacks_per_day: 1,
+  pantry: [
+    "rolled oats",
+    "banana",
+    "milk",
+    "chicken breast",
+    "brown rice",
+    "broccoli",
+    "olive oil",
+    "almonds",
+    "dragon fruit",
+  ],
+  preferences: NO_PREFS,
+};
+
+const BREAKFAST: AiMeal = {
+  slot: "breakfast",
+  name: "Banana porridge",
+  cuisine: "Australian",
+  servings: 1,
+  ingredients: [{ name: "rolled oats", grams: 80 }, { name: "banana", grams: 100 }, { name: "milk", grams: 150 }],
+  steps: ["Simmer the oats in the milk", "Top with sliced banana"],
+  prep_minutes: 10,
+};
+const LUNCH: AiMeal = {
+  slot: "lunch",
+  name: "Chicken rice bowl",
+  cuisine: "Asian",
+  servings: 1,
+  ingredients: [
+    { name: "chicken breast", grams: 150 },
+    { name: "brown rice", grams: 100 },
+    { name: "broccoli", grams: 150 },
+    { name: "olive oil", grams: 5 },
+    { name: "salt", grams: 1 },
+  ],
+  steps: ["Cook the rice", "Pan-fry the chicken in the oil", "Steam the broccoli"],
+  prep_minutes: 30,
+};
+const DINNER: AiMeal = {
+  ...LUNCH,
+  slot: "dinner",
+  name: "Chicken and broccoli rice",
+  ingredients: [
+    { name: "chicken breast", grams: 200 },
+    { name: "brown rice", grams: 110 },
+    { name: "broccoli", grams: 200 },
+    { name: "olive oil", grams: 5 },
+  ],
+};
+const SNACK: AiMeal = {
+  slot: "snack",
+  name: "Almonds and banana",
+  cuisine: "",
+  servings: 1,
+  ingredients: [{ name: "almonds", grams: 30 }, { name: "banana", grams: 50 }],
+  steps: ["Serve"],
+  prep_minutes: 0,
+};
+
+/** A fake AI that gives the answers in `script` in turn, and records what it was asked. */
+function fakeDeps(script: AiResult[]): PlanDeps & { prompts: string[] } {
+  const prompts: string[] = [];
+  return {
+    prompts,
+    matchFoods: fakeMatch,
+    writeMeals: (_system, user) => {
+      prompts.push(user);
+      const next = script.shift();
+      if (!next) throw new Error("the AI was called more times than expected");
+      return Promise.resolve(next);
+    },
+  };
+}
+const answer = (...meals: AiMeal[]): AiResult => ({ ok: true, plan: { meals } });
+
+Deno.test("happy path: one AI call, day within 5%, nutrition from our foods", async () => {
+  const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK)]);
+  const r = await generatePlan(REQUEST, deps);
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.ai_calls, 1);
+  assertEquals(r.meals.map((m) => m.slot), ["breakfast", "lunch", "dinner", "snack"]);
+  assert(Math.abs(r.totals.kcal - 2000) <= 100, `day was ${r.totals.kcal} kcal`);
+  assert(Math.abs(r.deviation.kcal) <= 0.05);
+
+  // Every amount is a "sensible" rounded amount
+  for (const m of r.meals) {
+    for (const i of m.ingredients) assert(i.grams < 10 || i.grams % 5 === 0, `${i.name} ${i.grams} g`);
+  }
+  // The breakfast was scaled towards its 500 kcal share
+  assert(Math.abs(r.meals[0].nutrition.kcal - 500) < 40, `breakfast was ${r.meals[0].nutrition.kcal}`);
+  // The pantry item we couldn't find is flagged, not guessed
+  assertEquals(r.flags.map((f) => f.name), ["dragon fruit"]);
+  // The AI only saw allowed names, and never "dragon fruit"
+  assertStringIncludes(deps.prompts[0], "- rolled oats");
+  assertEquals(deps.prompts[0].includes("dragon fruit"), false);
+});
+
+Deno.test("retry: only the meals that failed are asked for again, with the reasons", async () => {
+  const badLunch: AiMeal = { ...LUNCH, ingredients: [...LUNCH.ingredients, { name: "honey", grams: 20 }] };
+  const deps = fakeDeps([
+    answer(BREAKFAST, badLunch, DINNER), // bad lunch, no snack
+    answer(LUNCH, SNACK),
+  ]);
+  const r = await generatePlan(REQUEST, deps);
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.ai_calls, 2);
+  const retry = deps.prompts[1];
+  assertStringIncludes(retry, '- lunch (slot "lunch")');
+  assertStringIncludes(retry, '- snack 1 (slot "snack")');
+  assertEquals(retry.includes("breakfast (slot"), false);
+  assertStringIncludes(retry, '"honey" is not one of the allowed ingredients');
+  assertStringIncludes(retry, "snack 1: no meal was written");
+});
+
+Deno.test("a meal that needs more than 1.5x scaling is sent back", async () => {
+  const tinyDinner: AiMeal = { ...DINNER, ingredients: [{ name: "broccoli", grams: 300 }] }; // 90 kcal vs 700
+  const deps = fakeDeps([answer(BREAKFAST, LUNCH, tinyDinner, SNACK), answer(DINNER)]);
+  const r = await generatePlan(REQUEST, deps);
+  assert(r.ok);
+  assertStringIncludes(deps.prompts[1], "is 90 kcal per serving but should be about 700");
+});
+
+Deno.test("gives up after two bad answers", async () => {
+  const deps = fakeDeps([answer(BREAKFAST), answer(BREAKFAST)]);
+  const r = await generatePlan(REQUEST, deps);
+  assert(!r.ok);
+  assertEquals(r.error, "generation_failed");
+  assertEquals(r.ai_calls, 2);
+  assert(r.problems.length > 0);
+});
+
+Deno.test("an AI error counts as an attempt and is retried", async () => {
+  const deps = fakeDeps([
+    { ok: false, error: "the answer was not valid recipe JSON" },
+    answer(BREAKFAST, LUNCH, DINNER, SNACK),
+  ]);
+  const r = await generatePlan(REQUEST, deps);
+  assert(r.ok);
+  assertEquals(r.ai_calls, 2);
+});
+
+Deno.test("excluded foods are never offered, and are rejected if used anyway", async () => {
+  const req = { ...REQUEST, preferences: { ...NO_PREFS, exclude_group: ["lactose"] } };
+  const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK), answer(BREAKFAST)]);
+  const r = await generatePlan(req, deps);
+  assertEquals(deps.prompts[0].includes("- milk"), false);
+  assert(!r.ok);
+  assert(r.flags.some((f) => f.name === "milk" && f.reason === "excluded"));
+});
+
+Deno.test("a pantry with nothing usable stops before calling the AI", async () => {
+  const deps = fakeDeps([]);
+  const r = await generatePlan({ ...REQUEST, pantry: ["dragon fruit", "unicorn steak"] }, deps);
+  assert(!r.ok);
+  assertEquals(r.error, "empty_pantry");
+  assertEquals(r.ai_calls, 0);
+  assertEquals(deps.prompts.length, 0);
+});
+
+Deno.test("macro warnings when a macro is more than 10% off", async () => {
+  // A very low-protein day: oats, banana and rice only
+  const req = { ...REQUEST, meals_per_day: 1, snacks_per_day: 0 };
+  const rice: AiMeal = {
+    ...LUNCH,
+    slot: "dinner",
+    ingredients: [{ name: "brown rice", grams: 400 }, { name: "banana", grams: 600 }],
+  };
+  const r = await generatePlan(req, fakeDeps([answer(rice)]));
+  assert(r.ok, JSON.stringify(r));
+  assert(r.warnings.some((w) => w.startsWith("Protein is") && w.endsWith("under target")), JSON.stringify(r.warnings));
+});

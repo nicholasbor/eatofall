@@ -4,7 +4,11 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { type AiResult, generatePlan, type PlanDeps, type PlanInput } from "../plan.ts";
 import type { AiMeal } from "../recipeSchema.ts";
-import { fakeMatch, NO_PREFS } from "./fixtures.ts";
+import { BASICS, buildOffer } from "../pantry.ts";
+import { pickReused } from "../reuse.ts";
+import { slotTargets } from "../slots.ts";
+import type { SavedRecipe } from "../types.ts";
+import { fakeMatch, FOODS, NO_PREFS } from "./fixtures.ts";
 
 const REQUEST: PlanInput = {
   plan_date: "2026-12-12",
@@ -212,4 +216,66 @@ Deno.test("the macro retry can succeed", async () => {
   for (const k of ["kcal", "protein_g", "fat_g", "carbs_g"] as const) {
     assert(Math.abs(r.deviation[k]) <= 0.05, `${k} ${r.deviation[k]}`);
   }
+});
+
+// --- Reusing saved recipes --------------------------------------------------
+
+/** A saved copy of an AI meal, with the foods it was matched to. */
+const saved = (id: number, meal: AiMeal): SavedRecipe => ({
+  recipe_id: id,
+  slot: meal.slot,
+  name: meal.name,
+  cuisine: meal.cuisine,
+  servings: meal.servings,
+  ingredients: meal.ingredients.map((i) => ({
+    ...i,
+    food_id: FOODS[i.name].food_id,
+    food_name: FOODS[i.name].food_name,
+  })),
+  steps: meal.steps,
+  prep_minutes: meal.prep_minutes,
+});
+
+Deno.test("saved recipes fill their slots, and the AI writes only the rest", async () => {
+  const deps = fakeDeps([answer(LUNCH, SNACK)]);
+  const r = await generatePlan(REQUEST, deps, [saved(11, BREAKFAST), saved(12, DINNER)]);
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.ai_calls, 1);
+  assertEquals(r.meals.map((m) => m.origin_recipe_id), [11, null, 12, null]);
+  assertEquals(deps.prompts[0].includes("breakfast (slot"), false);
+  assert(Math.abs(r.deviation.kcal) <= 0.05 && Math.abs(r.deviation.protein_g) <= 0.05);
+});
+
+Deno.test("a whole day of saved recipes needs no AI call", async () => {
+  const all = [saved(11, BREAKFAST), saved(12, LUNCH), saved(13, DINNER), saved(14, SNACK)];
+  const r = await generatePlan(REQUEST, fakeDeps([]), all);
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.ai_calls, 0);
+});
+
+Deno.test("saved recipes that no longer fit are skipped", async () => {
+  const noOats = { ...REQUEST, pantry: REQUEST.pantry.filter((p) => p !== "rolled oats") };
+  const offer = buildOffer(noOats.pantry, await fakeMatch([...noOats.pantry, ...BASICS]), NO_PREFS);
+  const targets = slotTargets(REQUEST.target, 3, 1);
+  assertEquals(pickReused(targets, [saved(11, BREAKFAST)], offer, NO_PREFS), [], "an ingredient has run out");
+
+  const noDairy = { ...NO_PREFS, exclude_group: ["dairy"] };
+  const dairyFree = buildOffer(REQUEST.pantry, await fakeMatch([...REQUEST.pantry, ...BASICS]), noDairy);
+  assertEquals(pickReused(targets, [saved(11, BREAKFAST)], dairyFree, noDairy), [], "milk is now excluded");
+});
+
+Deno.test("if a day with saved recipes misses the macros, it starts again without them", async () => {
+  // Rice alone fits the calories of every slot but has almost no protein
+  const riceOnly = (id: number, slot: AiMeal["slot"], grams: number) =>
+    saved(id, { ...LUNCH, slot, name: "Plain rice", ingredients: [{ name: "brown rice", grams }] });
+  const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK)]);
+  const r = await generatePlan(REQUEST, deps, [
+    riceOnly(1, "breakfast", 140),
+    riceOnly(2, "lunch", 165),
+    riceOnly(3, "dinner", 195),
+    riceOnly(4, "snack", 55),
+  ]);
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.ai_calls, 1);
+  assertEquals(r.meals.every((m) => m.origin_recipe_id === null), true);
 });

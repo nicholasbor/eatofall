@@ -4,7 +4,8 @@
 
 import type { SupabaseContext } from "@supabase/server";
 import type { PlanResult } from "./plan.ts";
-import type { Food } from "./types.ts";
+import type { Account, PantryItem } from "./input.ts";
+import type { Food, SavedRecipe } from "./types.ts";
 
 /** A supabase-js client, as withSupabase hands it to index.ts. */
 type SupabaseClient = SupabaseContext["supabase"];
@@ -12,8 +13,7 @@ type SupabaseClient = SupabaseContext["supabase"];
 /** Postgres returns numeric columns as numbers or strings; make them numbers. */
 const num = (v: unknown): number => (typeof v === "number" ? v : Number(v));
 
-interface MatchRow {
-  name: string;
+interface FoodRow {
   food_id: number | null;
   food_name: string | null;
   kcal_per_100g: number | string | null;
@@ -24,31 +24,64 @@ interface MatchRow {
   each_g: number | string | null;
 }
 
+/** A database row as a Food, or null when the name had no match. */
+function toFood(row: FoodRow): Food | null {
+  if (row.food_id === null) return null;
+  return {
+    food_id: row.food_id,
+    food_name: row.food_name ?? "",
+    kcal_per_100g: num(row.kcal_per_100g),
+    protein_g_per_100g: num(row.protein_g_per_100g),
+    fat_g_per_100g: num(row.fat_g_per_100g),
+    carbs_g_per_100g: num(row.carbs_g_per_100g),
+    food_groups: row.food_groups ?? [],
+    each_g: row.each_g === null ? null : num(row.each_g),
+  };
+}
+
+/** Runs a database function and returns its result, or throws. */
+async function call<T>(db: SupabaseClient, name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await db.rpc(name, args);
+  if (error) throw new Error(`${name} failed: ${error.message}`);
+  return data as T;
+}
+
+/** What the user has saved: profile, settings, preferences, pantry. `db` is the signed-in user's client. */
+export async function loadUserData(db: SupabaseClient): Promise<{ account: Account; pantry: PantryItem[] }> {
+  const [account, pantry] = await Promise.all([
+    call<Account>(db, "get_account"),
+    call<PantryItem[]>(db, "get_pantry"),
+  ]);
+  return { account, pantry };
+}
+
+export function loadReusable(db: SupabaseClient, planDate: string): Promise<SavedRecipe[]> {
+  return call<SavedRecipe[]>(db, "reusable_recipes", { p_date: planDate });
+}
+
 /**
- * Looks up every name in one call to match_ingredients().
+ * Finds the food for every name. Pantry items already know their food (the
+ * user picked it), so only the basics are looked up by name.
  * `admin` must be the service-role client: the nutrition tables are backend-only.
  */
-export async function matchFoods(admin: SupabaseClient, names: string[]): Promise<Map<string, Food | null>> {
-  const { data, error } = await admin.rpc("match_ingredients", { p_names: names });
-  if (error) throw new Error(`match_ingredients failed: ${error.message}`);
-
-  const result = new Map<string, Food | null>();
-  for (const row of (data ?? []) as MatchRow[]) {
-    result.set(
-      row.name,
-      row.food_id === null ? null : {
-        food_id: row.food_id,
-        food_name: row.food_name ?? row.name,
-        kcal_per_100g: num(row.kcal_per_100g),
-        protein_g_per_100g: num(row.protein_g_per_100g),
-        fat_g_per_100g: num(row.fat_g_per_100g),
-        carbs_g_per_100g: num(row.carbs_g_per_100g),
-        food_groups: row.food_groups ?? [],
-        each_g: row.each_g === null ? null : num(row.each_g),
-      },
-    );
-  }
-  return result;
+export async function matchFoods(
+  admin: SupabaseClient,
+  names: string[],
+  pantry: PantryItem[],
+): Promise<Map<string, Food | null>> {
+  const idByName = new Map(pantry.map((i) => [i.name, i.food_id]));
+  const [byId, byName] = await Promise.all([
+    call<FoodRow[]>(admin, "foods_by_id", { p_food_ids: [...idByName.values()] }),
+    call<(FoodRow & { name: string })[]>(admin, "match_ingredients", {
+      p_names: names.filter((n) => !idByName.has(n)),
+    }),
+  ]);
+  const foods = new Map(byId.map((row) => [row.food_id, toFood(row)]));
+  const matched = new Map(byName.map((row) => [row.name, toFood(row)]));
+  return new Map(names.map((name) => {
+    const id = idByName.get(name);
+    return [name, (id === undefined ? matched.get(name) : foods.get(id)) ?? null];
+  }));
 }
 
 /** Result of trying to start a generation: an id, or "over the daily limit". */
@@ -102,6 +135,7 @@ export async function savePlan(
         fat_g: m.nutrition.fat_g,
         carbs_g: m.nutrition.carbs_g,
         model,
+        origin_recipe_id: m.origin_recipe_id,
       },
     })),
   };

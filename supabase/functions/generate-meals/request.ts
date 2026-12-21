@@ -1,29 +1,21 @@
-// What the app sends to POST /generate-meals, and the checks on it.
+// What the app sends to POST /generate-meals, and the checks on the plan input
+// the backend builds from the user's saved data.
 //
 // zod describes the expected shape once and then checks real data against it
 // (like a table's column types and CHECK constraints, but for JSON).
 // z.infer turns the schema into a TypeScript type, so the two never drift apart.
 
 import { z } from "zod";
+import { FOOD_GROUP_TAGS } from "../_shared/foodGroups.ts";
 
-/** The food group tags from supabase/migrations/20261211100100_food_groups.sql. */
-export const FOOD_GROUP_TAGS = [
-  "dairy",
-  "lactose",
-  "gluten",
-  "egg",
-  "fish",
-  "shellfish",
-  "peanut",
-  "tree_nut",
-  "soy",
-  "sesame",
-  "meat",
-  "red_meat",
-  "poultry",
-  "pork",
-  "alcohol",
-] as const;
+/**
+ * The body of the request: only the day. The target, pantry and preferences
+ * come from the database, so the app can't ask for an unsafe target.
+ */
+export const GenerateMealsBody = z.object({
+  /** The user's own calendar date, 'YYYY-MM-DD'. */
+  plan_date: z.iso.date(),
+});
 
 /** The lowest floor in docs/calorie-logic.md (1,200 kcal). */
 export const MIN_DAILY_KCAL = 1200;
@@ -32,6 +24,7 @@ export const MAX_DAILY_KCAL = 6000;
 
 const shortText = z.string().trim().min(1).max(100);
 
+/** Everything plan.ts needs, checked once more before any AI call. */
 export const GenerateMealsRequest = z
   .object({
     /** The day being planned, 'YYYY-MM-DD'. */

@@ -7,7 +7,7 @@ Everything in the database is created from files in this folder (CLAUDE.md rule 
 | `migrations/` | Tables, indexes and functions. Named `YYYYMMDDHHMMSS_name.sql` so they sort in the order they must run | Once each, in order |
 | `seed/` | Reference data: FSANZ foods, food group rules, aliases, unit conversions. Every file is safe to run again | After the migrations, and again whenever a file changes |
 | `tests/` | SQL tests. They change nothing (the function tests roll back) | Any time |
-| `functions/` | Edge Functions (TypeScript on Deno): `generate-meals` (M3) | Deployed with the Supabase CLI |
+| `functions/` | Edge Functions (TypeScript on Deno): `generate-meals` (M3), `app-api` (M4), and `_shared` code both use | Deployed with the Supabase CLI |
 
 ## Setting up the database (Supabase SQL editor)
 
@@ -62,7 +62,7 @@ npx supabase@3 functions deploy generate-meals --remote=ymlzgxjfiehgpqotjloh --u
 1. **Authentication → Users → Add user → Create new user**: an email (it doesn't have to be real) and a password, with **Auto Confirm User** ticked.
 2. From the repo root: `node scripts/try-generate-meals/try.mjs`, then type that email and password.
 
-It prints a day of meals with the nutrition our code worked out. Edit `scripts/try-generate-meals/sample-request.json` to try other pantries, targets and exclusions (or copy it and pass the copy's path). Each try uses one of the user's 10 generations per 24 hours.
+It prints a day of meals with the nutrition our code worked out. Since M4 it uses the profile, preferences and pantry that user has saved, so fill those in with the app first. Each try uses one of the user's 10 generations per 24 hours.
 
 To see what was saved:
 
@@ -74,9 +74,29 @@ select r.name, r.kcal_per_serving, r.ingredients_json from recipes r order by r.
 
 Function logs (errors, timings): **Edge Functions → generate-meals → Logs**.
 
+## M4: the app's data and endpoints
+
+Do these in order, because the functions need the new tables.
+
+1. **Database.** In the SQL editor, run `migrations/20261222090000_app_data.sql`, then `tests/app_data_tests.sql`: it should say **All app data tests passed**. (The M3 files above must be in first, including `20261211140000_extra_foods.sql` and `seed/extra_foods.sql`.)
+2. **Deploy both functions**, from the repo root:
+
+   ```bash
+   npx supabase@3 functions deploy generate-meals app-api --remote=ymlzgxjfiehgpqotjloh --use-api
+   ```
+
+3. **Turn off public sign-ups.** In the dashboard, open **Authentication → Sign In / Providers** and turn off **Allow new users to sign up**. The app has no sign-up screen, but without this anyone with the app's public key could make an account and spend the AI budget.
+4. **Make an account for each person:** **Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked.
+
+From M4, `generate-meals` takes only `{ "plan_date": "YYYY-MM-DD" }` and reads everything else from the database.
+
+### The shared calculator
+
+The calorie calculator in `app/src/logic` is copied to `functions/_shared/logic`, so the backend blocks unsafe targets with exactly the same code. After changing `energy.ts`, `macros.ts`, `profile.ts`, `target.ts` or `units.ts`, run `node scripts/sync-shared-logic/sync.mjs` and deploy again. A unit test in the app fails if the copies differ.
+
 ### Running the function's unit tests
 
-They need [Deno](https://docs.deno.com/runtime/getting_started/installation/) (Mac: `brew install deno`; Windows: `winget install DenoLand.Deno`). No database or API key needed: the AI and the food lookup are faked.
+Run them in each function's folder (`generate-meals` and `app-api`). They need [Deno](https://docs.deno.com/runtime/getting_started/installation/) (Mac: `brew install deno`; Windows: `winget install DenoLand.Deno`). No database or API key needed: the AI and the food lookup are faked.
 
 ```bash
 cd supabase/functions/generate-meals

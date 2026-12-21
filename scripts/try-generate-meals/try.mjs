@@ -1,12 +1,12 @@
 // Calls the deployed generate-meals Edge Function as a real signed-in user,
-// so you can try M3 before the app has a sign-in screen (that's M4).
+// without opening the app. Handy for checking a new version of the function.
 //
-//   node scripts/try-generate-meals/try.mjs [request.json]
+//   node scripts/try-generate-meals/try.mjs
 //
 // It reads the Supabase URL and publishable key from app/.env.example, asks for
-// the email and password of a test user (create one in the Supabase dashboard:
-// Authentication > Users > Add user), signs in, then posts the request
-// (sample-request.json unless you name another file) and prints the answer.
+// an email and password, signs in, then plans today's meals from the profile,
+// preferences and pantry that user has saved in the app, and prints the answer.
+// The plan is saved, so it also shows on the app's Today screen.
 // Works the same on Mac and Windows. Needs Node 18 or later (for fetch).
 
 import { readFileSync } from "node:fs";
@@ -31,8 +31,8 @@ const url = env.EXPO_PUBLIC_SUPABASE_URL;
 const key = env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 if (!url || !key) throw new Error("Couldn't find the Supabase URL and key in app/.env.example");
 
-const requestFile = process.argv[2] ?? join(here, "sample-request.json");
-const body = readFileSync(requestFile, "utf8");
+// Today on this computer's calendar, as YYYY-MM-DD (Swedish dates are written that way)
+const plan_date = new Date().toLocaleDateString("sv-SE");
 
 // --- Sign in ----------------------------------------------------------------
 const rl = createInterface({ input: process.stdin });
@@ -41,7 +41,7 @@ const ask = async (prompt) => {
   process.stdout.write(prompt);
   return ((await lines.next()).value ?? "").trim();
 };
-const email = await ask("Test user email: ");
+const email = await ask("Email: ");
 const password = await ask("Password (shown as you type): ");
 rl.close();
 
@@ -57,7 +57,7 @@ if (!auth.ok) {
 }
 
 // --- Call the function ------------------------------------------------------
-console.log(`Asking for meals using ${requestFile} (this takes 10-40 seconds)...`);
+console.log(`Planning meals for ${plan_date} (this takes 10-40 seconds)...`);
 const started = Date.now();
 const res = await fetch(`${url}/functions/v1/generate-meals`, {
   method: "POST",
@@ -66,7 +66,7 @@ const res = await fetch(`${url}/functions/v1/generate-meals`, {
     Authorization: `Bearer ${session.access_token}`,
     "Content-Type": "application/json",
   },
-  body,
+  body: JSON.stringify({ plan_date }),
 });
 const text = await res.text();
 console.log(`HTTP ${res.status} after ${((Date.now() - started) / 1000).toFixed(1)} s`);

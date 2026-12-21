@@ -6,9 +6,9 @@
 // Those calories are still a hard block outside the safe range: no lower than
 // TDEE − max deficit, no higher than TDEE × 1.05 (CLAUDE.md rule 2).
 
-import { checkCustomMacros, Macros, macrosToKcal, MacroWarning } from './macros';
+import { checkCustomMacros, type Macros, macrosToKcal, type MacroWarning } from './macros';
 import { parseNumber } from './profileForm';
-import { isCustomTargetAllowed, TargetOk } from './target';
+import { isCustomTargetAllowed, type TargetOk } from './target';
 
 /** The custom macro fields as typed, in grams. */
 export interface CustomForm {

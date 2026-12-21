@@ -5,7 +5,7 @@
 // target, or { ok: false, errors } with the reasons it was blocked. The
 // screen checks `result.ok` and TypeScript then knows which fields exist.
 
-import { BodyMetrics, calcSafeRange, SafeRange } from './energy';
+import { type BodyMetrics, calcSafeRange, type SafeRange } from './energy.ts';
 
 export type GoalType = 'lose_fat' | 'recomposition' | 'maintenance';
 
@@ -25,6 +25,13 @@ export interface TargetInput {
   goal: GoalInput;
   /** Passed in rather than read from the clock, so tests are repeatable. */
   today: IsoDate;
+  /**
+   * The day current weight was measured; today if left out. The deficit is
+   * spread from this day to the goal date. Without it, the target would drop a
+   * little every day until the next weigh-in, and a goal set at the fastest
+   * safe pace would be blocked the very next day.
+   */
+  weighed_on?: IsoDate;
 }
 
 export type TargetError =
@@ -76,6 +83,11 @@ export function daysBetween(from: IsoDate, to: IsoDate): number {
 
 export function addDays(date: IsoDate, days: number): IsoDate {
   return new Date(parseIsoDate(date) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** ISO dates sort like text, so the later one is simply the bigger string. */
+function laterOf(a: IsoDate, b: IsoDate): IsoDate {
+  return a > b ? a : b;
 }
 
 /** Age in whole years on a given date. */
@@ -146,8 +158,10 @@ export function calcTarget(input: TargetInput): TargetResult {
   if (goalWeight < minWeight) errors.push({ code: 'GOAL_BMI_TOO_LOW', min_goal_weight_kg: minWeight });
   if (goalWeight >= metrics.weight_kg) errors.push({ code: 'GOAL_WEIGHT_NOT_BELOW_CURRENT' });
 
-  const days = daysBetween(today, goal.goal_date);
-  if (days <= 0) errors.push({ code: 'GOAL_DATE_NOT_IN_FUTURE' });
+  // A weigh-in "in the future" (a wrong clock) counts as today.
+  const from = input.weighed_on !== undefined && input.weighed_on < today ? input.weighed_on : today;
+  const days = daysBetween(from, goal.goal_date);
+  if (daysBetween(today, goal.goal_date) <= 0) errors.push({ code: 'GOAL_DATE_NOT_IN_FUTURE' });
   if (errors.length > 0) return { ok: false, errors };
 
   const kgToLose = metrics.weight_kg - goalWeight;
@@ -163,7 +177,7 @@ export function calcTarget(input: TargetInput): TargetResult {
           code: 'GOAL_DATE_TOO_SOON',
           required_deficit_kcal: requiredDeficit,
           max_deficit_kcal: range.max_deficit_kcal,
-          earliest_safe_date: range.max_deficit_kcal > 0 ? addDays(today, safeDays) : null,
+          earliest_safe_date: range.max_deficit_kcal > 0 ? laterOf(addDays(from, safeDays), addDays(today, 1)) : null,
         },
       ],
     };

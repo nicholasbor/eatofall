@@ -6,6 +6,7 @@ Expo + TypeScript on the phone, Supabase as the backend for now, and a Haiku-tie
 Phone app (Expo + TS)
   │  api.ts is the only backend client
   ├──► Auth (sign-in)
+  ├──► /app-api/... (profile, pantry, plans, recipes) ──► Postgres
   └──► POST /generate-meals ──► Claude API (Haiku): writes recipe JSON
             │  validate, match, scale
             ▼
@@ -18,8 +19,8 @@ The app never touches the database directly: every call goes through `api.ts` to
 
 | Layer | Now | Later |
 | --- | --- | --- |
-| App | Expo + TypeScript | Same |
-| Local storage | expo-sqlite (profile cache, offline target) | Same |
+| App | Expo + TypeScript, Expo Router for navigation | Same |
+| Local storage | AsyncStorage (sign-in, account cache for an offline target, theme) | Same |
 | Backend logic | Supabase Edge Functions (TypeScript) | FastAPI (Python) |
 | Database | Supabase Postgres | Postgres in Docker on Lightsail |
 | Auth | Supabase Auth | FastAPI auth (JWT) |
@@ -43,17 +44,23 @@ eatofall/
   app/                  # Expo + TypeScript
     src/
       api.ts            # the only backend client
+      app/              # Expo Router: one small file per screen address
       logic/            # calorie calc, macros, units (pure functions + tests)
-      screens/
+      screens/          # the screens themselves
+      state/            # who is signed in, and their account
   supabase/
     migrations/         # SQL schema files
     functions/
-      generate-meals/   # Edge Function
+      generate-meals/   # Edge Function: plans a day of meals
+      app-api/          # Edge Function: everything else the app needs
+      _shared/          # code both use, including a copy of the calorie calculator
   scripts/
     import-fsanz/       # one-off data import
 ```
 
 ## Distribution
+
+Step by step: `docs/build-apk.md`.
 
 - Sideload the APK onto both phones ("Install unknown apps" must be allowed; Play Protect may warn)
 - Release APKs are signed with a keystore: back it up, or updates can't be installed over the old app

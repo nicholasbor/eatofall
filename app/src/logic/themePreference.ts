@@ -2,13 +2,6 @@
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
-const ORDER: ThemePreference[] = ['system', 'light', 'dark'];
-
-/** Tapping the toggle steps System → Light → Dark → System. */
-export function nextThemePreference(current: ThemePreference): ThemePreference {
-  return ORDER[(ORDER.indexOf(current) + 1) % ORDER.length];
-}
-
 /** Reads a stored value, falling back to 'system' for anything unexpected. */
 export function parseThemePreference(value: string | null): ThemePreference {
   return value === 'light' || value === 'dark' || value === 'system' ? value : 'system';

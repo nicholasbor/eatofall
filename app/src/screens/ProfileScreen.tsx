@@ -4,13 +4,15 @@
 // All the maths and parsing live in src/logic; this file only shows them.
 
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import * as api from '../api';
+import { Card } from '../components/Card';
 import { ChipGroup, type ChipOption } from '../components/ChipGroup';
+import { MacroRow } from '../components/MacroRow';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { Screen } from '../components/Screen';
 import { TextField } from '../components/TextField';
-import { ThemeToggle } from '../components/ThemeToggle';
 import { checkCustomTarget, customFormFrom, customKcal, type CustomForm } from '../logic/customTarget';
 import type { ActivityLevel, Sex } from '../logic/energy';
 import { defaultMacros, type Macros } from '../logic/macros';
@@ -20,10 +22,10 @@ import {
   formatDateInput,
   parseProfileForm,
   profileToForm,
-  profileToTargetInput,
   switchUnits,
   type ProfileForm,
 } from '../logic/profileForm';
+import { type Profile, profileToTargetInput, weighedOn } from '../logic/profile';
 import { calcTarget, type GoalType, type IsoDate } from '../logic/target';
 import {
   customErrorMessage,
@@ -33,7 +35,9 @@ import {
   targetErrorMessage,
 } from '../logic/targetMessages';
 import { formatWeight } from '../logic/units';
-import { loadProfile, saveProfile } from '../storage/profileStorage';
+import { messageFrom, useAccount } from '../state/AccountContext';
+import { useToday } from '../state/useToday';
+import { clearPhoneProfile, loadPhoneProfile } from '../storage/profileStorage';
 import { useTheme, type Theme } from '../theme';
 
 const SEX_OPTIONS: ChipOption<Sex>[] = [
@@ -60,32 +64,29 @@ const GOAL_OPTIONS: ChipOption<GoalType>[] = [
   { value: 'maintenance', label: 'Maintenance', hint: 'Keep your weight steady' },
 ];
 
-/** Today on the phone's own calendar, as 'YYYY-MM-DD'. */
-function todayIso(): IsoDate {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
 export function ProfileScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const insets = useSafeAreaInsets();
+  const today = useToday();
+  const { account, setAccount } = useAccount();
+  const saved = account.profile;
 
   // useState keeps a value between renders. Calling setForm stores a new
   // value and React re-draws the screen with it.
-  const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
-  const [status, setStatus] = useState<'loading' | 'editing' | 'saved' | 'saveFailed'>('loading');
+  const [form, setForm] = useState<ProfileForm>(() => (saved ? profileToForm(saved) : EMPTY_FORM));
+  const [status, setStatus] = useState<'loading' | 'editing' | 'saving' | 'saved'>(saved ? 'saved' : 'loading');
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  // useEffect runs after the first draw. The empty [] means "only once", so
-  // this loads the saved profile when the screen opens.
+  // First time only: start from the profile an older version of the app kept
+  // on the phone, if there is one. (The empty [] means "run once".)
   useEffect(() => {
-    loadProfile()
-      .then((saved) => {
-        if (saved) setForm(profileToForm(saved));
-        setStatus(saved ? 'saved' : 'editing');
+    if (saved) return;
+    loadPhoneProfile()
+      .then((old) => {
+        if (old) setForm(profileToForm(old));
       })
-      .catch(() => setStatus('editing'));
+      .catch(() => undefined)
+      .finally(() => setStatus('editing'));
   }, []);
 
   /** Changes one field. `K extends keyof ProfileForm` ties the value's type to the field's. */
@@ -108,10 +109,11 @@ export function ProfileScreen() {
 
   // useMemo re-runs the calculation only when the form changes.
   const parsed = useMemo(() => parseProfileForm(form), [form]);
-  const result = useMemo(
-    () => (parsed.ok ? calcTarget(profileToTargetInput(parsed.profile, todayIso())) : null),
-    [parsed],
-  );
+  const result = useMemo(() => {
+    if (!parsed.ok) return null;
+    const profile = { ...parsed.profile, weighed_on: weighedOn(parsed.profile.weight_kg, saved, today) };
+    return calcTarget(profileToTargetInput(profile, today));
+  }, [parsed, saved, today]);
 
   const suggestedMacros: Macros | null =
     parsed.ok && result?.ok ? defaultMacros(result.target_kcal, parsed.profile.weight_kg, parsed.profile.goal.type) : null;
@@ -129,14 +131,19 @@ export function ProfileScreen() {
 
   async function onSave() {
     if (!parsed.ok || !canSave) return; // the button is disabled, but check anyway
-    const profile = custom?.ok
-      ? { ...parsed.profile, custom: { target_kcal: custom.target_kcal, macros: custom.macros } }
-      : parsed.profile;
+    const profile: Profile = { ...parsed.profile, custom_macros: custom?.ok ? custom.macros : null };
+    setStatus('saving');
+    setSaveError(null);
     try {
-      await saveProfile(profile);
+      // The backend checks the goal again before saving. After the very first
+      // save the app moves on to Today by itself (app/_layout.tsx).
+      const updated = await api.saveProfile(profile, today);
       setStatus('saved');
-    } catch {
-      setStatus('saveFailed');
+      setAccount(updated);
+      clearPhoneProfile().catch(() => undefined);
+    } catch (e) {
+      setStatus('editing');
+      setSaveError(messageFrom(e));
     }
   }
 
@@ -148,21 +155,12 @@ export function ProfileScreen() {
   const ownKcal = form.custom ? customKcal(form.custom) : null;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.xxl },
-      ]}
-      keyboardShouldPersistTaps="handled"
+    <Screen
+      title="Your profile"
+      subtitle={saved ? undefined : 'This works out a safe daily target for you.'}
+      back={saved !== null}
     >
-      <View style={styles.header}>
-        <Text style={styles.headline}>Your profile</Text>
-        <ThemeToggle />
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.title}>About you</Text>
+      <Card title="About you">
         <ChipGroup
           label="Sex"
           options={SEX_OPTIONS}
@@ -225,10 +223,9 @@ export function ProfileScreen() {
           onSelect={(v) => update('activity', v)}
           vertical
         />
-      </View>
+      </Card>
 
-      <View style={styles.card}>
-        <Text style={styles.title}>Your goal</Text>
+      <Card title="Your goal">
         <ChipGroup label="Goal" options={GOAL_OPTIONS} selected={form.goal} onSelect={(v) => update('goal', v)} vertical />
         {form.goal === 'lose_fat' ? (
           <>
@@ -251,7 +248,7 @@ export function ProfileScreen() {
             />
           </>
         ) : null}
-      </View>
+      </Card>
 
       {/* The result: a target, the reasons it's blocked, or what's missing. */}
       {!parsed.ok ? (
@@ -293,7 +290,7 @@ export function ProfileScreen() {
             <>
               <Text style={styles.display}>{formatKcal(result.target_kcal)}</Text>
               <Text style={styles.caption}>kcal a day</Text>
-              <MacroRow theme={theme} macros={suggestedMacros} />
+              <MacroRow macros={suggestedMacros} />
               <Text style={styles.bodySmall}>
                 {form.goal === 'lose_fat' && result.weekly_change_kg !== undefined
                   ? `About ${formatWeight(-result.weekly_change_kg, units)} a week, a deficit of ${formatKcal(
@@ -337,39 +334,22 @@ export function ProfileScreen() {
       ) : null}
 
       <PrimaryButton
-        label={status === 'saved' ? 'Saved' : 'Save profile'}
+        label={{ loading: '', editing: 'Save profile', saving: 'Saving…', saved: 'Saved' }[status]}
         onPress={onSave}
-        disabled={!canSave || status === 'saved'}
+        disabled={!canSave || status !== 'editing'}
       />
-      {status === 'saveFailed' ? (
-        <Text style={styles.error}>Couldn’t save your profile. Please try again.</Text>
-      ) : null}
+      {saveError ? <Text style={styles.error}>{saveError}</Text> : null}
 
       <Text style={styles.caption}>
         General guidance only. See a doctor if you’re pregnant, breastfeeding or managing a medical condition.
       </Text>
-    </ScrollView>
-  );
-}
-
-function MacroRow({ theme, macros }: { theme: Theme; macros: ReturnType<typeof defaultMacros> }) {
-  const styles = makeStyles(theme);
-  const { colors } = theme;
-  return (
-    <View style={styles.macroRow}>
-      <Text style={[styles.caption, { color: colors.protein }]}>Protein {Math.round(macros.protein_g)} g</Text>
-      <Text style={[styles.caption, { color: colors.carbs }]}>Carbs {Math.round(macros.carbs_g)} g</Text>
-      <Text style={[styles.caption, { color: colors.fat }]}>Fat {Math.round(macros.fat_g)} g</Text>
-    </View>
+    </Screen>
   );
 }
 
 function makeStyles({ colors, typography, spacing, radius, touchTarget }: Theme) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    content: { paddingHorizontal: spacing.xl, gap: spacing.xl },
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    headline: { ...typography.headline, color: colors.onBackground },
     card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl, gap: spacing.lg },
     suggestion: {
       minHeight: touchTarget,
@@ -383,12 +363,10 @@ function makeStyles({ colors, typography, spacing, radius, touchTarget }: Theme)
     suggestionText: { ...typography.label, color: colors.onAccentContainer },
     row: { flexDirection: 'row', gap: spacing.md },
     title: { ...typography.title, color: colors.onBackground },
-    label: { ...typography.label, color: colors.onSurfaceMuted },
     display: { ...typography.display, color: colors.onBackground },
     body: { ...typography.body, color: colors.onBackground },
     bodySmall: { ...typography.bodySmall, color: colors.onSurfaceMuted },
     caption: { ...typography.caption, color: colors.onSurfaceMuted },
-    macroRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
     error: { ...typography.bodySmall, color: colors.error },
   });
 }

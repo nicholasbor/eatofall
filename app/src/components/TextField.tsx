@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, type TextInputProps, View, type KeyboardTypeOptions } from 'react-native';
 
 import { useTheme, type Theme } from '../theme';
 
@@ -16,6 +16,8 @@ interface Props {
   unitPressLabel?: string;
   keyboardType?: KeyboardTypeOptions;
   maxLength?: number;
+  /** Anything else React Native's TextInput accepts, e.g. secureTextEntry. */
+  inputProps?: TextInputProps;
 }
 
 /** A labelled text box with an optional unit after it. */
@@ -29,6 +31,7 @@ export function TextField({
   unitPressLabel,
   keyboardType,
   maxLength,
+  inputProps,
 }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -37,6 +40,7 @@ export function TextField({
       <Text style={styles.label}>{label}</Text>
       <View style={styles.row}>
         <TextInput
+          {...inputProps}
           style={styles.input}
           value={value}
           onChangeText={onChangeText}
@@ -66,12 +70,13 @@ export function TextField({
 
 function makeStyles({ colors, typography, spacing, radius, touchTarget }: Theme) {
   return StyleSheet.create({
-    field: { gap: spacing.sm, flex: 1 },
+    field: { gap: spacing.sm, flex: 1, minWidth: 0 },
     label: { ...typography.label, color: colors.onSurfaceMuted },
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     input: {
       ...typography.body,
       flex: 1,
+      minWidth: 0, // lets three boxes share a narrow row
       minHeight: touchTarget,
       paddingHorizontal: spacing.md,
       borderRadius: radius.sm,

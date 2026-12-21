@@ -4,6 +4,14 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 22 Dec 2026 | The deficit is counted from the last weigh-in, not from today; an unchanged weight keeps its date | Otherwise the target drops daily and a goal at the earliest safe date is blocked the next day. The max-deficit block still applies in full |
+| 22 Dec 2026 | The backend works out the calorie target from the saved profile, with a copy of the app's calculator (`_shared/logic`, kept identical by a unit test); `generate-meals` takes only the date | The safety rules hold whatever the app sends |
+| 22 Dec 2026 | One Edge Function, `app-api`, serves every endpoint except meal generation; the work is done by SQL functions that run as the signed-in user | One thing to deploy; row-level security always applies; moves to FastAPI with the same paths |
+| 22 Dec 2026 | No sign-up in the app, and sign-ups turned off in Supabase; accounts are made in the dashboard | Two known users; stops strangers using the AI budget |
+| 22 Dec 2026 | Pantry items are picked from the food search, so each one is linked to a food in the database | No guessing at generation time; replaces free text that might not match |
+| 22 Dec 2026 | A saved recipe is reused only if every ingredient is in the pantry and it wasn't eaten that day or in the 2 days before; if the day then misses its target, it is planned again without saved recipes | Favourites come back without days repeating, and ±5% still holds |
+| 22 Dec 2026 | Expo Router for navigation, with thin route files in `app/src/app` and the screens in `app/src/screens` | Expo's recommended router; screens stay easy to test |
+| 22 Dec 2026 | APKs are built with EAS Build (profile `phone` in `app/eas.json`); Android package id `com.nicholasbor.eatofall` | Free tier is enough; Expo keeps the signing key, so updates install over the old app. The id is separate from the app's name and can't change once installed |
 | 11 Dec 2026 | A meal is rejected (and asked for again) if its name mentions a pantry item that isn't in its ingredients, e.g. "Apple porridge" made with banana | The live run named a dish after a food it didn't use; names must not mislead |
 | 11 Dec 2026 | Foods FSANZ lacks are hand-entered in `seed/extra_foods.sql` with `source = 'extra'`, values from USDA FoodData Central (available carbs = total − fibre); dragon fruit first | Common Australian supermarket foods shouldn't be dropped; USDA data is public domain |
 | 11 Dec 2026 | Macros are a hard ±5% limit (was ±10% soft), aiming for about 1%; a day that misses gets one more AI call with the misses as feedback (3 AI calls at most per request), then is refused | Nick's call after the first live runs; prompt-only couldn't get there (live days were 8–18% off), code fitting gets the real day within 3% |

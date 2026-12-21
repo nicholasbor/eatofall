@@ -1,0 +1,242 @@
+// Tests for the M4 screens, with a fake backend (src/__mocks__/api.ts).
+
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { Text } from 'react-native';
+
+import * as api from '../api';
+import { AccountProvider, useAccountState } from '../state/AccountContext';
+import { ACCOUNT, PLAN, PROFILE, RECIPE, renderScreen } from '../testing/renderScreen';
+import { PantryScreen } from './PantryScreen';
+import { PreferencesScreen } from './PreferencesScreen';
+import { RecipeScreen } from './RecipeScreen';
+import { SavedScreen } from './SavedScreen';
+import { SettingsScreen } from './SettingsScreen';
+import { SignInScreen } from './SignInScreen';
+import { TodayScreen } from './TodayScreen';
+
+jest.mock('../api');
+const mock = jest.mocked(api);
+
+const OATS = { pantry_item_id: 1, food_id: 1, name: 'rolled oats', added_on: '2026-12-22' };
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  await AsyncStorage.clear();
+  mock.getPantry.mockResolvedValue([OATS]);
+  mock.getMealPlan.mockResolvedValue(null);
+});
+
+describe('sign in', () => {
+  it('signs in with the email and password typed', async () => {
+    mock.signIn.mockResolvedValue();
+    await render(<SignInScreen />);
+    expect(screen.getByRole('button', { name: 'Sign in' }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'nick@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret');
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    expect(mock.signIn).toHaveBeenCalledWith('nick@example.com', 'secret');
+  });
+
+  it('says so when the password is wrong, and lets you try again', async () => {
+    mock.signIn.mockRejectedValue(new api.ApiError('invalid_credentials', 'That email and password don’t match.'));
+    await render(<SignInScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'nick@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'wrong');
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('That email and password don’t match.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in' }).props.accessibilityState.disabled).toBe(false);
+  });
+});
+
+describe('the account', () => {
+  function Status() {
+    const { state } = useAccountState();
+    return <Text>{state.status === 'ready' ? `ready ${state.account.profile?.weight_kg}` : state.status}</Text>;
+  }
+  const signedInAs = (id: string | null) =>
+    mock.onUserChange.mockImplementation((listener) => {
+      listener(id);
+      return () => undefined;
+    });
+  const show = () =>
+    render(
+      <AccountProvider>
+        <Status />
+      </AccountProvider>,
+    );
+
+  it('uses the copy on the phone when there is no internet', async () => {
+    signedInAs('user-1');
+    mock.getAccount.mockResolvedValueOnce(ACCOUNT);
+    const first = await show();
+    await screen.findByText('ready 80');
+    await first.unmount();
+    mock.getAccount.mockRejectedValue(new api.ApiError('network', 'offline'));
+    await show();
+    expect(await screen.findByText('ready 80')).toBeTruthy();
+  });
+
+  it('never shows one user another user’s copy', async () => {
+    await AsyncStorage.setItem('eatofall.account.v1', JSON.stringify({ userId: 'user-1', account: ACCOUNT }));
+    signedInAs('user-2');
+    mock.getAccount.mockRejectedValue(new api.ApiError('network', 'offline'));
+    await show();
+    expect(await screen.findByText('failed')).toBeTruthy();
+  });
+
+  it('knows when nobody is signed in', async () => {
+    signedInAs(null);
+    await show();
+    expect(await screen.findByText('signedOut')).toBeTruthy();
+  });
+});
+
+describe('Today', () => {
+  it('shows the target, generates a day and lists what was left out', async () => {
+    mock.generateMeals.mockImplementation(async () => {
+      mock.getMealPlan.mockResolvedValue(PLAN);
+      return { plan_id: 1, flags: [{ name: 'milk', reason: 'excluded', detail: 'contains lactose' }] };
+    });
+    await renderScreen(<TodayScreen />);
+    expect(await screen.findByText('2,520')).toBeTruthy();
+    await fireEvent.press(await screen.findByText('Generate today’s meals'));
+    expect(await screen.findByText('Banana porridge')).toBeTruthy();
+    expect(screen.getByText('Breakfast')).toBeTruthy();
+    expect(screen.getByText('Milk (contains lactose)')).toBeTruthy();
+    expect(screen.getByText('Plan different meals')).toBeTruthy();
+  });
+
+  it('keeps today’s meals when planning different ones fails', async () => {
+    mock.getMealPlan.mockResolvedValue(PLAN);
+    mock.generateMeals.mockRejectedValue(new api.ApiError('rate_limited', 'You’ve reached today’s limit.'));
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Plan different meals'));
+    expect(await screen.findByText('You’ve reached today’s limit.')).toBeTruthy();
+    expect(screen.getByText('Banana porridge')).toBeTruthy();
+  });
+
+  it('sends you to the pantry first when it is empty', async () => {
+    mock.getPantry.mockResolvedValue([]);
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Add food to your pantry'));
+    expect(router.navigate).toHaveBeenCalledWith('/pantry');
+    expect(screen.queryByText('Generate today’s meals')).toBeNull();
+  });
+
+  it('blocks generating when the goal is no longer safe', async () => {
+    const past = { type: 'lose_fat' as const, goal_weight_kg: 75, goal_date: '2020-01-01' };
+    await renderScreen(<TodayScreen />, { ...ACCOUNT, profile: { ...PROFILE, goal: past } });
+    expect(await screen.findByText('Your goal needs an update')).toBeTruthy();
+    await fireEvent.press(await screen.findByText('Generate today’s meals'));
+    expect(mock.generateMeals).not.toHaveBeenCalled();
+  });
+});
+
+describe('Pantry', () => {
+  it('searches as you type and adds the food you tap', async () => {
+    mock.searchFoods.mockResolvedValue([
+      { food_id: 1, name: 'rolled oats', food_name: 'Oats, rolled, uncooked' },
+      { food_id: 9, name: 'oat bran', food_name: 'Oats, bran' },
+    ]);
+    mock.addPantryItem.mockResolvedValue([OATS, { ...OATS, pantry_item_id: 2, food_id: 9, name: 'oat bran' }]);
+    await renderScreen(<PantryScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('Add food'), 'oat');
+    expect(await screen.findByLabelText('rolled oats, already in your pantry')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Add oat bran'));
+    expect(mock.addPantryItem).toHaveBeenCalledWith(9, 'oat bran');
+    expect(await screen.findByLabelText('Remove oat bran')).toBeTruthy();
+    expect(screen.getByLabelText('Add food').props.value).toBe('');
+  });
+
+  it('removes an item', async () => {
+    mock.removePantryItem.mockResolvedValue([]);
+    await renderScreen(<PantryScreen />);
+    await fireEvent.press(await screen.findByLabelText('Remove rolled oats'));
+    expect(mock.removePantryItem).toHaveBeenCalledWith(1);
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+  });
+
+  it('says when nothing matches', async () => {
+    mock.searchFoods.mockResolvedValue([]);
+    await renderScreen(<PantryScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('Add food'), 'zzz');
+    expect(await screen.findByText(/No match for “zzz”/)).toBeTruthy();
+  });
+});
+
+describe('Recipe', () => {
+  it('scales ingredients with the servings, but not the nutrition', async () => {
+    mock.getRecipe.mockResolvedValue(RECIPE);
+    await render(<RecipeScreen recipeId={7} />);
+    expect(await screen.findByText('80 g')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('More servings'));
+    expect(screen.getByText('2 servings')).toBeTruthy();
+    expect(screen.getByText('160 g')).toBeTruthy();
+    expect(screen.getByText('520')).toBeTruthy();
+  });
+
+  it('likes without changing the saved mark', async () => {
+    mock.getRecipe.mockResolvedValue({ ...RECIPE, saved: true });
+    mock.markRecipe.mockResolvedValue({ ...RECIPE, saved: true, liked: true });
+    await render(<RecipeScreen recipeId={7} />);
+    await fireEvent.press(await screen.findByLabelText('Like'));
+    expect(mock.markRecipe).toHaveBeenCalledWith(7, { liked: true, saved: true });
+    expect(await screen.findByLabelText('Unlike')).toBeTruthy();
+  });
+});
+
+describe('Saved recipes', () => {
+  it('opens a recipe', async () => {
+    mock.getSavedRecipes.mockResolvedValue([RECIPE]);
+    await render(<SavedScreen />);
+    await fireEvent.press(await screen.findByText('Banana porridge'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/recipe/[id]', params: { id: '7' } });
+  });
+});
+
+describe('Settings', () => {
+  it('puts the old choice back when saving fails', async () => {
+    mock.saveSettings.mockRejectedValue(new api.ApiError('network', 'offline'));
+    await renderScreen(<SettingsScreen />);
+    const imperial = () => screen.getByRole('radio', { name: 'Imperial (lb, ft)' }).props.accessibilityState.checked;
+    await fireEvent.press(await screen.findByText('Imperial (lb, ft)'));
+    expect(mock.saveSettings).toHaveBeenCalledWith({ units: 'imperial' });
+    expect(await screen.findByText('offline')).toBeTruthy();
+    expect(imperial()).toBe(false);
+  });
+
+  it('remembers the theme on this phone', async () => {
+    await renderScreen(<SettingsScreen />);
+    await fireEvent.press(await screen.findByText('Dark'));
+    expect(await AsyncStorage.getItem('eatofall.theme.v1')).toBe('dark');
+  });
+
+  it('forgets the account when signing out', async () => {
+    mock.signOut.mockResolvedValue();
+    await renderScreen(<SettingsScreen />);
+    await fireEvent.press(await screen.findByText('Sign out'));
+    await waitFor(() => expect(mock.signOut).toHaveBeenCalled());
+    expect(await AsyncStorage.getItem('eatofall.account.v1')).toBeNull();
+  });
+});
+
+describe('Food preferences', () => {
+  it('saves groups, cuisines and a food that was typed but not added', async () => {
+    mock.savePreferences.mockResolvedValue(ACCOUNT);
+    await renderScreen(<PreferencesScreen />);
+    await fireEvent.press(await screen.findByLabelText('Food groups: Lactose'));
+    await fireEvent.press(screen.getByLabelText('Have more often: Thai'));
+    await fireEvent.changeText(screen.getByLabelText('Single foods'), 'Mushroom');
+    await fireEvent.press(screen.getByText('Save preferences'));
+    expect(mock.savePreferences).toHaveBeenCalledWith({
+      cuisine_like: ['Thai'],
+      cuisine_dislike: [],
+      exclude_food: ['mushroom'],
+      exclude_group: ['lactose'],
+    });
+    expect(router.back).toHaveBeenCalled();
+  });
+});

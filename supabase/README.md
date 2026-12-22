@@ -78,7 +78,7 @@ Function logs (errors, timings): **Edge Functions → generate-meals → Logs**.
 
 Do these in order, because the functions need the new tables.
 
-1. **Database.** In the SQL editor, run `migrations/20261222090000_app_data.sql`, then `tests/app_data_tests.sql`: it should say **All app data tests passed**. (The M3 files above must be in first, including `20261211140000_extra_foods.sql` and `seed/extra_foods.sql`.)
+1. **Database.** In the SQL editor, run `migrations/20261222090000_app_data.sql` and `migrations/20261222113000_recipe_delete_cascade.sql` (lets a user be deleted), then `tests/app_data_tests.sql`: it should say **All app data tests passed**. (The M3 files above must be in first, including `20261211140000_extra_foods.sql` and `seed/extra_foods.sql`.)
 2. **Deploy both functions**, from the repo root:
 
    ```bash

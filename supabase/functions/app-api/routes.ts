@@ -9,6 +9,7 @@
 //   POST   /pantry                  add a food
 //   DELETE /pantry/{id}             remove an item
 //   GET    /foods?q=chick           food search for the autocomplete
+//   GET    /foods?barcode=93...     the packaged product with that barcode, as a list of 0 or 1
 //   GET    /plans/{YYYY-MM-DD}      that day's current plan, or null
 //   GET    /recipes                 liked and saved recipes
 //   GET    /recipes/{id}            one recipe
@@ -17,6 +18,7 @@
 import type { z } from "zod";
 import { dailyTarget, type Profile, weighedOn } from "../_shared/logic/profile.ts";
 import { isUsersToday } from "../_shared/today.ts";
+import { cleanBarcode } from "./barcode.ts";
 import { IsoDate, MarkBody, PantryBody, PreferencesBody, ProfileBody, SettingsBody } from "./requests.ts";
 
 export interface ApiRequest {
@@ -122,8 +124,13 @@ export async function handle(req: ApiRequest, deps: ApiDeps): Promise<ApiRespons
         });
 
       case "GET foods": {
+        const scanned = req.query.get("barcode");
+        if (scanned !== null) {
+          const barcode = cleanBarcode(scanned);
+          return ok(barcode ? await asBackend("food_by_barcode", { p_barcode: barcode }) : []);
+        }
         const q = (req.query.get("q") ?? "").trim().slice(0, 100);
-        return ok(q.length < 2 ? [] : await asBackend("search_foods", { p_query: q, p_limit: 8 }));
+        return ok(q.length < 2 ? [] : await asBackend("search_foods", { p_query: q, p_limit: 10 }));
       }
 
       case "GET recipes":

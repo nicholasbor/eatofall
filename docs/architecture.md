@@ -12,7 +12,7 @@ Phone app (Expo + TS)
             ▼
          Postgres (foods, pantry, recipes, meal plans)
             ▲
-         Nutrition sources: FSANZ (one-off import), Open Food Facts (cached)
+         Nutrition sources: FSANZ (one-off import), Open Food Facts (imported)
 ```
 
 The app never touches the database directly: every call goes through `api.ts` to a backend endpoint. That keeps the API key off the phone and makes the later migration a URL change.
@@ -56,6 +56,7 @@ eatofall/
       _shared/          # code both use, including a copy of the calorie calculator
   scripts/
     import-fsanz/       # one-off data import
+    import-off/         # packaged products from Open Food Facts; run again to refresh
 ```
 
 ## Distribution

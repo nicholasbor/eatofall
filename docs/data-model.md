@@ -7,7 +7,7 @@ Sixteen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth
 | `profiles` | user_id, sex, birth_date, height_cm, activity_level, goal_type, goal_weight_kg, goal_date, unit_system, meals_per_day, snacks_per_day, protein_g, fat_g, carbs_g | One row per user; macro columns null = default split (M4) |
 | `user_preferences` | user_id, kind (cuisine_like, cuisine_dislike, exclude_food, exclude_group), value | Cuisines and exclusions (M4) |
 | `weight_log` | user_id, logged_on, weight_kg | Weight history; latest row drives the target, and its date is where the deficit is counted from (M4) |
-| `foods` | food_id, source, source_key, name, search_name, fsanz_classification, is_raw, food_groups, energy_kj_per_100g, kcal_per_100g, protein_g_per_100g, fat_g_per_100g, carbs_g_per_100g, fibre_g_per_100g, lactose_g_per_100g | FSANZ + cached Open Food Facts items, per 100 g; food_groups tags such as lactose (built in M2) |
+| `foods` | food_id, source, source_key, name, search_name, fsanz_classification, is_raw, food_groups, energy_kj_per_100g, kcal_per_100g, protein_g_per_100g, fat_g_per_100g, carbs_g_per_100g, fibre_g_per_100g, lactose_g_per_100g, ingredients_text, popularity | FSANZ foods + packaged products from Open Food Facts (`source_key` = barcode), per 100 g; ingredients_text and popularity are for packaged products only; food_groups tags such as lactose (built in M2) |
 | `food_aliases` | alias, food_id | Common names mapped to foods; alias stored normalised (M2) |
 | `unit_conversions` | food_id, unit, grams | "1 egg" → 50 g (M2) |
 | `food_group_tags` | tag, description | The allowed food group tags (M2) |

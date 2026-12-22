@@ -67,7 +67,17 @@ Every recipe stores its number of servings. When the user changes servings, ingr
 | Source | Covers | How we use it | Cost |
 | --- | --- | --- | --- |
 | FSANZ Australian Food Composition Database | Generic foods ("chicken breast, raw", "rolled oats") | Downloaded once, loaded into a Postgres table by an import script | Free |
-| Open Food Facts | Packaged Woolworths and Coles products, by barcode or name | Looked up on demand, results cached in our database | Free |
+| Open Food Facts | About 65,000 packaged products sold in Australia (Woolworths, Coles, Aldi, brands), by name or barcode | The daily export is filtered by `scripts/import-off` and loaded into the same `foods` table | Free |
+
+### Packaged products
+
+Anyone can edit Open Food Facts, so the import is picky (`scripts/import-off/products.ts`):
+
+- Energy, protein, fat and carbs must all be there, and the energy must be within 20% (or 40 kJ) of what the macros give. This catches kcal typed as kJ. Entries where everything is wrong by the same amount still get through, so the app shows kcal per 100 g to compare with the packet.
+- Food group tags come from the name, categories, ingredient list and allergens (`tags.ts`). They lean towards tagging, and "may contain" counts. Checked against the allergens people entered separately, the word rules alone found 91–99% of them, and both are used.
+- Only about 1 in 5 products has an ingredient list we can read. Without one we can't know what is in the product, so **anyone with an excluded food or group never gets it in a recipe**; Today says why. Someone with no exclusions can use every product.
+- Name guessing (`match_ingredient`) skips packaged products: only the user can pick one, by name or barcode.
+- Values are per 100 g, or per 100 mL for drinks, which we treat as grams.
 
 ## Ingredient matching (the hardest part)
 
@@ -86,7 +96,7 @@ FSANZ licenses the Australian Food Composition Database under a licence based on
 - A link to the licence, FSANZ's Limitation of Data statement, and a note that the data is Australian
 - No FSANZ logo, and nothing implying FSANZ endorses the app
 - Our edited food table, if ever shared publicly, released under the same licence (the app's own code is not affected)
-- Open Food Facts data credited under its own open database licence
+- Open Food Facts data (Open Database License 1.0) credited on the About screen with links; a changed copy of that data, if ever shared publicly, must use the same licence
 - Foods FSANZ doesn't have are typed in from USDA FoodData Central (`supabase/seed/extra_foods.sql`), which is public domain; credit it anyway
 
 The licence page refers to an "additional term" it doesn't spell out; check with FSANZ before any public release.

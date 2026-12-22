@@ -90,6 +90,29 @@ Do these in order, because the functions need the new tables.
 
 From M4, `generate-meals` takes only `{ "plan_date": "YYYY-MM-DD" }` and reads everything else from the database.
 
+## Packaged products
+
+About 65,000 supermarket products from Open Food Facts. Do these in this order: the new functions block products that clash with someone's exclusions, so they must be live before the products are.
+
+1. **Database.** In the SQL editor, run `migrations/20261222130000_packaged_products.sql`.
+2. **Deploy both functions**, from the repo root:
+
+   ```bash
+   npx supabase@3 functions deploy generate-meals app-api --remote=ymlzgxjfiehgpqotjloh --use-api
+   ```
+
+3. **Load the products** (13 files, about 10 MB; sent by the Supabase CLI because they are too big to paste):
+
+   ```bash
+   npx supabase@3 login
+   cd scripts/import-off
+   npm run load
+   ```
+
+4. **Check.** Run `tests/packaged_product_tests.sql`: it should say **All packaged product tests passed**. Then `select count(*) from foods where source = 'open_food_facts';` should give 64830.
+
+**Refreshing them** (every few months, or when new products are missing): in `scripts/import-off`, run `npm run build-sql` (downloads 1.5 GB, takes a few minutes), then `npm run load`. Existing products are updated and new ones added.
+
 ### The shared calculator
 
 The calorie calculator in `app/src/logic` is copied to `functions/_shared/logic`, so the backend blocks unsafe targets with exactly the same code. After changing `energy.ts`, `macros.ts`, `profile.ts`, `target.ts` or `units.ts`, run `node scripts/sync-shared-logic/sync.mjs` and deploy again. A unit test in the app fails if the copies differ.

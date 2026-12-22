@@ -12,7 +12,7 @@ export interface Macros {
   carbs_g: number;
 }
 
-/** One food from the nutrition database (FSANZ), values per 100 g. */
+/** One food from the nutrition database, values per 100 g. */
 export interface Food {
   food_id: number;
   food_name: string;
@@ -23,6 +23,10 @@ export interface Food {
   food_groups: string[];
   /** Weight of one whole item (one egg) when known, else null. */
   each_g: number | null;
+  /** A supermarket product (Open Food Facts), not a plain food (FSANZ). */
+  packaged: boolean;
+  /** What's in a packaged product; null when we don't have its ingredient list. */
+  ingredients_text: string | null;
 }
 
 /** A pantry item (or basic like salt) that the AI may use, with its matched food. */

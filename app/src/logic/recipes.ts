@@ -5,6 +5,16 @@ export function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * The quiet line under a food in the search. Packaged products show their
+ * calories, so you can check them against the packet; plain foods show the
+ * database's full name when it says more than the everyday one.
+ */
+export function foodDetail(food: { name: string; food_name: string; packaged: boolean; kcal_per_100g: number }): string | null {
+  if (food.packaged) return `Packaged, ${Math.round(food.kcal_per_100g)} kcal per 100 g`;
+  return food.food_name === food.name ? null : food.food_name;
+}
+
 /** 'breakfast', 1 → 'Breakfast'; 'snack', 2 of 3 → 'Snack 2'. */
 export function slotLabel(slot: string, position: number, snackCount: number): string {
   return slot === 'snack' && snackCount > 1 ? `Snack ${position}` : capitalise(slot);

@@ -16,6 +16,26 @@ Deno.test("exclusionReason: excluded foods, by typed name or database name", () 
   assertEquals(exclusionReason("eggplant", null, prefs), null);
 });
 
+Deno.test("exclusionReason: packaged products are checked by their ingredient list", () => {
+  const bar = (ingredients_text: string | null, food_groups: string[] = []) => ({
+    ...FOODS["almonds"],
+    food_name: "Snack Bar (Testbrand)",
+    food_groups,
+    packaged: true,
+    ingredients_text,
+  });
+  const reason = (food: ReturnType<typeof bar>, change: Partial<typeof NO_PREFS>) =>
+    exclusionReason("Snack Bar (Testbrand)", food, { ...NO_PREFS, ...change });
+
+  assertEquals(reason(bar("dates, kiwi fruit"), { exclude_food: ["kiwi"] }), 'its ingredients include "kiwi"');
+  assertEquals(reason(bar("dates, oats", ["gluten"]), { exclude_group: ["gluten"] }), "contains gluten");
+  assertEquals(reason(bar("dates"), { exclude_food: ["kiwi"], exclude_group: ["gluten"] }), null);
+  // No ingredient list: blocked for anyone with an exclusion, fine for everyone else
+  assert(reason(bar(null), { exclude_food: ["kiwi"] })?.startsWith("no ingredient list"));
+  assert(reason(bar(null), { exclude_group: ["gluten"] })?.startsWith("no ingredient list"));
+  assertEquals(reason(bar(null), { cuisine_dislike: ["French"] }), null);
+});
+
 Deno.test("tree_nut tag prints nicely", () => {
   const prefs = { ...NO_PREFS, exclude_group: ["tree_nut"] };
   assertEquals(exclusionReason("almonds", FOODS["almonds"], prefs), "contains tree nut");

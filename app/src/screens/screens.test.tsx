@@ -138,17 +138,25 @@ describe('Today', () => {
 describe('Pantry', () => {
   it('searches as you type and adds the food you tap', async () => {
     mock.searchFoods.mockResolvedValue([
-      { food_id: 1, name: 'rolled oats', food_name: 'Oats, rolled, uncooked' },
-      { food_id: 9, name: 'oat bran', food_name: 'Oats, bran' },
+      { food_id: 1, name: 'rolled oats', food_name: 'Oats, rolled, uncooked', packaged: false, kcal_per_100g: 374 },
+      { food_id: 9, name: 'oat bran', food_name: 'Oats, bran', packaged: false, kcal_per_100g: 350 },
+      { food_id: 20, name: 'Oat Milk (Testbrand)', food_name: 'Oat Milk (Testbrand)', packaged: true, kcal_per_100g: 46.4 },
     ]);
     mock.addPantryItem.mockResolvedValue([OATS, { ...OATS, pantry_item_id: 2, food_id: 9, name: 'oat bran' }]);
     await renderScreen(<PantryScreen />);
     await fireEvent.changeText(await screen.findByLabelText('Add food'), 'oat');
     expect(await screen.findByLabelText('rolled oats, already in your pantry')).toBeTruthy();
+    expect(screen.getByText('Packaged, 46 kcal per 100 g')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Add oat bran'));
     expect(mock.addPantryItem).toHaveBeenCalledWith(9, 'oat bran');
     expect(await screen.findByLabelText('Remove oat bran')).toBeTruthy();
     expect(screen.getByLabelText('Add food').props.value).toBe('');
+  });
+
+  it('opens the barcode scanner', async () => {
+    await renderScreen(<PantryScreen />);
+    await fireEvent.press(await screen.findByText('Scan a barcode'));
+    expect(router.push).toHaveBeenCalledWith('/scan');
   });
 
   it('removes an item', async () => {

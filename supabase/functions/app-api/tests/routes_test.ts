@@ -62,6 +62,18 @@ Deno.test("only the food search uses the backend's key, and needs 2 letters", as
   assertEquals(deps.calls.length, 1);
 });
 
+Deno.test("a barcode finds its product, whichever way the phone reads it", async () => {
+  const deps = fakeDeps({ food_by_barcode: [{ food_id: 9 }] });
+  assertEquals((await handle(request("GET /foods?barcode=9300652010374"), deps)).body, [{ food_id: 9 }]);
+  await handle(request("GET /foods?barcode=012345678905"), deps);
+  assertEquals(deps.calls, [
+    { as: "backend", name: "food_by_barcode", args: { p_barcode: "9300652010374" } },
+    { as: "backend", name: "food_by_barcode", args: { p_barcode: "0012345678905" } },
+  ]);
+  assertEquals((await handle(request("GET /foods?barcode=https://x.test"), deps)).body, []);
+  assertEquals(deps.calls.length, 2);
+});
+
 Deno.test("a safe profile is saved", async () => {
   const deps = fakeDeps({ get_account: { profile: null }, save_profile: "saved" });
   const r = await handle(request("PUT /profile", { today: "2026-12-22", profile: PROFILE }), deps);

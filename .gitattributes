@@ -1,0 +1,3 @@
+# Generated data: GitHub folds it away in pull requests
+supabase/seed/packaged_products/*.sql linguist-generated=true
+supabase/seed/fsanz_foods.sql linguist-generated=true

@@ -27,6 +27,8 @@ const f = (
   carbs_g_per_100g: c,
   food_groups: groups,
   each_g: each,
+  packaged: false,
+  ingredients_text: null,
 });
 
 // From match_ingredients() on the real FSANZ data

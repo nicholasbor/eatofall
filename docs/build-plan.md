@@ -28,6 +28,8 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [x] Edge Function `app-api`; `generate-meals` now reads the saved profile and pantry, and enforces the full safe range on the backend
   - [x] Saved and liked recipes are reused before calling the AI
   - [x] Sign-in, set-up, Today, Pantry, Meal detail, Saved recipes, Settings, Food preferences and About screens
+  - [x] Packaged products (brought forward from V3): migration `20261222130000_packaged_products.sql`, import script `scripts/import-off`, search by name, barcode scanner
+  - [ ] Turn on packaged products: migration, deploy both functions, load the products (`supabase/README.md`, "Packaged products")
   - [ ] Run the migration, deploy both functions, turn off sign-ups and make the accounts (`supabase/README.md`, "M4")
   - [ ] Try it on a phone with Expo Go
   - [ ] Build the signed APK and install it on both phones (`docs/build-apk.md`)

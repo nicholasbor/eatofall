@@ -1,7 +1,7 @@
-// Pantry (docs/product-spec.md, screen 4): search for a food, tap to add it,
-// remove what has run out.
+// Pantry (docs/product-spec.md, screen 4): search for a food or scan its
+// barcode, tap to add it, remove what has run out.
 
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -10,8 +10,9 @@ import type { FoodSuggestion, PantryItem } from '../api';
 import { IconButton } from '../components/IconButton';
 import { Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
+import { SecondaryButton } from '../components/SecondaryButton';
 import { TextField } from '../components/TextField';
-import { capitalise } from '../logic/recipes';
+import { capitalise, foodDetail } from '../logic/recipes';
 import { messageFrom } from '../state/AccountContext';
 import { useTheme, type Theme } from '../theme';
 
@@ -90,13 +91,14 @@ export function PantryScreen() {
           label="Add food"
           value={query}
           onChangeText={setQuery}
-          placeholder="e.g. chicken breast"
+          placeholder="e.g. chicken breast or a brand"
           inputProps={{ autoCorrect: false, returnKeyType: 'search' }}
         />
         {suggestions && suggestions.length > 0 ? (
           <View style={styles.list}>
             {suggestions.map((food) => {
               const added = inPantry.has(food.food_id);
+              const detail = foodDetail(food);
               return (
                 <Pressable
                   key={food.food_id}
@@ -109,7 +111,7 @@ export function PantryScreen() {
                 >
                   <View style={styles.names}>
                     <Text style={styles.name}>{capitalise(food.name)}</Text>
-                    {food.food_name !== food.name ? <Text style={styles.detail}>{food.food_name}</Text> : null}
+                    {detail ? <Text style={styles.detail}>{detail}</Text> : null}
                   </View>
                   <Text style={added ? styles.detail : styles.add}>{added ? 'In pantry' : 'Add'}</Text>
                 </Pressable>
@@ -120,6 +122,7 @@ export function PantryScreen() {
         {suggestions?.length === 0 ? (
           <Text style={styles.detail}>No match for “{typed}”. Try a simpler name, without the brand.</Text>
         ) : null}
+        {typed === '' ? <SecondaryButton label="Scan a barcode" onPress={() => router.push('/scan')} /> : null}
       </View>
 
       {error ? (

@@ -19,6 +19,8 @@ const food = (
   carbs_g_per_100g: c,
   food_groups: groups,
   each_g: each,
+  packaged: false,
+  ingredients_text: null,
 });
 
 export const FOODS: Record<string, Food> = {

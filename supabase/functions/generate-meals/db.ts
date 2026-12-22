@@ -22,6 +22,9 @@ interface FoodRow {
   carbs_g_per_100g: number | string | null;
   food_groups: string[] | null;
   each_g: number | string | null;
+  /** Only foods_by_id returns these two: the name lookup never finds packaged products. */
+  packaged?: boolean;
+  ingredients_text?: string | null;
 }
 
 /** A database row as a Food, or null when the name had no match. */
@@ -36,6 +39,8 @@ function toFood(row: FoodRow): Food | null {
     carbs_g_per_100g: num(row.carbs_g_per_100g),
     food_groups: row.food_groups ?? [],
     each_g: row.each_g === null ? null : num(row.each_g),
+    packaged: row.packaged ?? false,
+    ingredients_text: row.ingredients_text ?? null,
   };
 }
 

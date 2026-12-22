@@ -15,7 +15,7 @@ Rules:
 - Size each meal for its rough calorie guide, and choose ingredients that roughly match its protein, fat and carb guide. The app recalculates nutrition and adjusts portions itself, so do not include any calorie or nutrition figures.
 - Prefer the liked cuisines and avoid the disliked ones. Vary the meals across the day.
 - Set "cuisine" to the cuisine the dish truly belongs to, judged by its ingredients and method. Only call a dish Thai, Italian and so on when it really is; if no cuisine fits (fruit and yoghurt, say), use an empty string. Don't put a cuisine in the meal's name unless the dish really is that cuisine.
-- Keep each recipe practical: a few clear steps, Australian English, metric units, no brand names.
+- Keep each recipe practical: a few clear steps, Australian English, metric units, no brand names in the meal's name or the steps.
 - "servings" is how many people the ingredient amounts feed; use 1 unless told otherwise.
 - Breakfasts and snacks should be quick (under 15 minutes) unless told otherwise.`;
 

@@ -1,0 +1,16 @@
+{
+  "name": "import-off",
+  "private": true,
+  "type": "module",
+  "description": "Turns the Open Food Facts daily export into SQL files that load Australian packaged products into public.foods",
+  "scripts": {
+    "build-sql": "node --experimental-strip-types import.ts",
+    "load": "node --experimental-strip-types load.ts",
+    "test": "node --experimental-strip-types --test products.test.ts",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "~6.0.3"
+  }
+}

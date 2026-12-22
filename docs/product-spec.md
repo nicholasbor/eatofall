@@ -52,7 +52,7 @@ Two users for now, each with their own profile, goal and pantry, sharing the APK
 | Batch cooking | V2 | Assign portions to chosen days and meal slots, with food-safety warnings |
 | Swap one meal | V2 | Regenerate a single meal, keep the rest |
 | Weight log and target updates | V2 | Recalculate as weight changes |
-| Barcode scanning | V3 | Add packaged items via Open Food Facts |
+| Packaged products and barcode scanning | MVP | Brought forward from V3 on 22 Dec 2026. Search by name or brand, or scan the packet; data from Open Food Facts |
 | Shopping list | V3 | Missing ingredients for a chosen recipe |
 
 ## Screens and user flow
@@ -62,7 +62,7 @@ Seven screens for the MVP. A first-time user goes sign-in → profile → target
 1. **Sign in:** email and password.
 2. **Profile setup:** units, body metrics, activity level, goal type, goal weight and date. Shows the calculated target and blocks unsafe goals before saving.
 3. **Today:** the daily calorie and macro targets, today's meals (if any) and a "Generate today's meals" button.
-4. **Pantry:** add ingredients with autocomplete, remove ones that run out.
+4. **Pantry:** add ingredients and packaged products with autocomplete or by scanning a barcode, remove ones that run out.
 5. **Meal detail:** ingredients, steps, a servings selector, nutrition per serving, and like and save buttons.
 6. **Saved recipes:** liked and saved recipes, ready to reuse.
 7. **Settings:** metric or imperial, meals and snacks per day, custom macro targets, dietary preferences, About / Data sources (required by the FSANZ licence).

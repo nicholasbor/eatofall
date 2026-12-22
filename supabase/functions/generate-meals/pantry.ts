@@ -10,7 +10,9 @@ export const BASICS = ["water", "salt", "black pepper"];
 /**
  * Why an ingredient is excluded for this user, or null if it's fine.
  * Checks the food's group tags (e.g. 'lactose') and the user's excluded foods,
- * against both the name the user typed and the database's food name.
+ * against the name the user typed, the database's food name and, for a packaged
+ * product, its ingredient list. A product with no ingredient list could contain
+ * anything, so it is left out for anyone with an exclusion.
  */
 export function exclusionReason(name: string, food: Food | null, prefs: Preferences): string | null {
   if (food) {
@@ -21,6 +23,13 @@ export function exclusionReason(name: string, food: Food | null, prefs: Preferen
     if (containsTerm(name, term) || (food && containsTerm(food.food_name, term))) {
       return `you exclude "${term}"`;
     }
+    if (food?.ingredients_text && containsTerm(food.ingredients_text, term)) {
+      return `its ingredients include "${term}"`;
+    }
+  }
+  const hasExclusions = prefs.exclude_group.length > 0 || prefs.exclude_food.length > 0;
+  if (food?.packaged && food.ingredients_text === null && hasExclusions) {
+    return "no ingredient list, so your exclusions can’t be checked. Try the plain food instead";
   }
   return null;
 }

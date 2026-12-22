@@ -41,6 +41,9 @@ export interface FoodSuggestion {
   name: string;
   /** The full name in the nutrition database. */
   food_name: string;
+  /** A supermarket product from Open Food Facts, rather than a plain food. */
+  packaged: boolean;
+  kcal_per_100g: number;
 }
 
 export interface PantryItem {
@@ -214,6 +217,10 @@ export const savePreferences = (preferences: Preferences) =>
 
 export const searchFoods = (query: string) =>
   call<FoodSuggestion[]>('GET', `/app-api/foods?q=${encodeURIComponent(query)}`);
+
+/** The packaged product with this barcode, or null if we don't have it. */
+export const findByBarcode = async (barcode: string): Promise<FoodSuggestion | null> =>
+  (await call<FoodSuggestion[]>('GET', `/app-api/foods?barcode=${encodeURIComponent(barcode)}`))[0] ?? null;
 
 export const getPantry = () => call<PantryItem[]>('GET', '/app-api/pantry');
 

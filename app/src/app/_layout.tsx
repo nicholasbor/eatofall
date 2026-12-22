@@ -73,6 +73,7 @@ function Screens() {
         <Stack.Screen name="profile" />
         <Stack.Screen name="preferences" />
         <Stack.Screen name="about" />
+        <Stack.Screen name="scan" />
         <Stack.Screen name="recipe/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !hasProfile}>

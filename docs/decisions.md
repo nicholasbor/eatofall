@@ -4,6 +4,11 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 22 Dec 2026 | Packaged products and barcode scanning moved from V3 into the MVP | Nick's call: finding your own groceries makes the pantry much easier to use |
+| 22 Dec 2026 | Australian products are imported from Open Food Facts' daily export into `foods` (about 65,000), not looked up live | Their API bans search-as-you-type; our own copy is fast and works when their site is down. New products need a re-import |
+| 22 Dec 2026 | A packaged product with no readable ingredient list is never offered to someone with an exclusion | Exclusions are blocks (rule 8), and only about 1 in 5 products has a list. The plain food is the way round it |
+| 22 Dec 2026 | Product tags are worked out by the import script from the label, not by the SQL tag rules | The SQL rules read FSANZ names; run on a long ingredient list, their "unless" patterns would hide real allergens |
+| 22 Dec 2026 | The products are loaded with the Supabase CLI (`npm run load`), not pasted | 10 MB of SQL is too big for the SQL editor |
 | 22 Dec 2026 | The deficit is counted from the last weigh-in, not from today; an unchanged weight keeps its date | Otherwise the target drops daily and a goal at the earliest safe date is blocked the next day. The max-deficit block still applies in full |
 | 22 Dec 2026 | The backend works out the calorie target from the saved profile, with a copy of the app's calculator (`_shared/logic`, kept identical by a unit test); `generate-meals` takes only the date | The safety rules hold whatever the app sends |
 | 22 Dec 2026 | One Edge Function, `app-api`, serves every endpoint except meal generation; the work is done by SQL functions that run as the signed-in user | One thing to deploy; row-level security always applies; moves to FastAPI with the same paths |

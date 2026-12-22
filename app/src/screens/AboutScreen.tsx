@@ -37,6 +37,12 @@ export function AboutScreen() {
           A few foods FSANZ doesn’t list, such as dragon fruit, use values from USDA FoodData Central.
         </Text>
         <LinkRow label="USDA FoodData Central" onPress={open('https://fdc.nal.usda.gov')} />
+        <Text style={styles.body}>
+          Packaged products are from Open Food Facts, a database anyone can edit, made available under the Open
+          Database License. Check the packet: labels change, and entries can be wrong or incomplete.
+        </Text>
+        <LinkRow label="Open Food Facts" onPress={open('https://world.openfoodfacts.org')} />
+        <LinkRow label="Open Database License" onPress={open('https://opendatacommons.org/licenses/odbl/1-0/')} />
       </Card>
     </Screen>
   );

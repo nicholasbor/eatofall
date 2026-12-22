@@ -180,6 +180,23 @@ begin
 end $$;
 
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Deleting a user (as the dashboard does) removes all their data
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_user uuid := '00000000-0000-0000-0000-0000000000c3';
+begin
+  assert exists (select 1 from public.meal_plan_entries e join public.meal_plans p using (plan_id)
+                  where p.user_id = v_user), 'A should have a meal plan before the delete';
+  delete from auth.users where id = v_user;
+  assert not exists (select 1 from public.meal_plans where user_id = v_user), 'A''s plans should be gone';
+  assert not exists (select 1 from public.recipes where user_id = v_user), 'A''s recipes should be gone';
+  assert not exists (select 1 from public.meal_plan_entries
+                      where recipe_id = current_setting('test.recipe')::bigint), 'A''s plan entries should be gone';
+end $$;
+
 select 'All app data tests passed' as result;
 
 rollback;

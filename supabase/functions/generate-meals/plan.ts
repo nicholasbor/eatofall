@@ -11,10 +11,11 @@ import type { AiMeal, AiPlan } from "./recipeSchema.ts";
 import type { GenerateMealsRequest } from "./request.ts";
 import { fitDay, kcalOnTarget, MACRO_TOLERANCE, roundGrams, scaleMeal } from "./scaling.ts";
 import { fitMacros } from "./macroFit.ts";
+import { pickReused } from "./reuse.ts";
 import { normaliseName } from "./names.ts";
 import { slotTargets } from "./slots.ts";
 import type { CheckedItem } from "./checks.ts";
-import type { Flag, Food, Ingredient, Macros, PlannedMeal, Preferences, SlotTarget } from "./types.ts";
+import type { Flag, Food, Ingredient, Macros, PlannedMeal, Preferences, SavedRecipe, SlotTarget } from "./types.ts";
 
 /** Per go at the day: the first try, plus one retry for meals that failed (docs/recipe-generation.md step 4). */
 export const MEAL_AI_CALLS = 2;
@@ -56,13 +57,16 @@ export type PlanResult =
     ai_calls: number;
   };
 
-interface DoneMeal {
+export interface DoneMeal {
   target: SlotTarget;
   meal: AiMeal;
   items: CheckedItem[];
+  /** The saved recipe this meal came from; missing when the AI wrote it. */
+  origin_recipe_id?: number;
 }
 
-export async function generatePlan(req: PlanInput, deps: PlanDeps): Promise<PlanResult> {
+/** `saved` holds the user's liked and saved recipes that may be used today. */
+export async function generatePlan(req: PlanInput, deps: PlanDeps, saved: SavedRecipe[] = []): Promise<PlanResult> {
   const prefs = req.preferences;
 
   // 1. Match the pantry (and basics) to foods, and drop anything excluded
@@ -81,10 +85,23 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps): Promise<Plan
     };
   }
 
-  // 2. Build the day. If it can't get protein, fat and carbs within 5%, try
-  //    once more with the AI told which way the day was off.
   const ctx: DayContext = { req, deps, offer, ingredients };
-  const first = await buildDay(ctx, [], MEAL_AI_CALLS);
+
+  // 2. Fill what we can from saved recipes; the AI writes only the rest. If
+  //    that day doesn't work out, start again without them.
+  const targets = slotTargets(req.target, req.meals_per_day, req.snacks_per_day);
+  const reused = pickReused(targets, saved, offer, prefs);
+  let used = 0;
+  if (reused.length > 0) {
+    const day = await buildDay(ctx, [], MEAL_AI_CALLS, reused);
+    if (day.ok && day.macroMisses.length === 0) return finish(day, offer.flags, req.target);
+    used = day.ai_calls;
+  }
+
+  // 3. Build the day with the AI. If it can't get protein, fat and carbs within 5%, try
+  //    once more with the AI told which way the day was off.
+  const attempt = await buildDay(ctx, [], Math.min(MEAL_AI_CALLS, MAX_AI_CALLS - used));
+  const first = { ...attempt, ai_calls: used + attempt.ai_calls };
   if (!first.ok || first.macroMisses.length === 0 || first.ai_calls >= MAX_AI_CALLS) {
     return finish(first, offer.flags, req.target);
   }
@@ -145,13 +162,19 @@ function finish(day: DayResult, flags: Flag[], target: Macros): PlanResult {
  * One go at the whole day: ask the AI (retrying failed meals within `budget`
  * calls), check and scale every meal, fit the macros, fit the calories.
  * `dayFeedback` is added to the first AI call (used for the macro retry).
+ * `reused` meals are already done, so the AI isn't asked for those slots.
  */
-async function buildDay(ctx: DayContext, dayFeedback: string[], budget: number): Promise<DayResult> {
+async function buildDay(
+  ctx: DayContext,
+  dayFeedback: string[],
+  budget: number,
+  reused: DoneMeal[] = [],
+): Promise<DayResult> {
   const { req, deps, offer, ingredients } = ctx;
   const prefs = req.preferences;
   const targets = slotTargets(req.target, req.meals_per_day, req.snacks_per_day);
-  const done = new Map<string, DoneMeal>();
-  let todo = targets;
+  const done = new Map<string, DoneMeal>(reused.map((d) => [slotKey(d.target), d]));
+  let todo = targets.filter((t) => !done.has(slotKey(t)));
   let feedback: string[] = dayFeedback;
   let aiCalls = 0;
 
@@ -197,7 +220,7 @@ async function buildDay(ctx: DayContext, dayFeedback: string[], budget: number):
 
   const ordered = targets.map((t) => done.get(slotKey(t))!);
 
-  // 3a. Nudge ingredient amounts so protein, fat and carbs get close to target
+  // a. Nudge ingredient amounts so protein, fat and carbs get close to target
   //     (macroFit.ts), then round them again to sensible amounts
   const isBasic = (item: CheckedItem) => offer.allowed.get(normaliseName(item.name))?.basic ?? false;
   const macroFitted = fitMacros(
@@ -205,7 +228,7 @@ async function buildDay(ctx: DayContext, dayFeedback: string[], budget: number):
     req.target,
   ).map((items) => items.map((i) => ({ ...i, grams: roundGrams(i.food, i.grams) })));
 
-  // 3b. Then make sure rounding hasn't pushed the day's calories outside ±5%
+  // b. Then make sure rounding hasn't pushed the day's calories outside ±5%
   const fitted = fitDay(ordered.map((d, i) => ({ items: macroFitted[i], servings: d.meal.servings })), req.target);
   const calorieFail = {
     ok: false as const,
@@ -215,7 +238,7 @@ async function buildDay(ctx: DayContext, dayFeedback: string[], budget: number):
   };
   if (!fitted) return calorieFail;
 
-  // 4. Work out the real nutrition, per serving, from the foods table
+  // c. Work out the real nutrition, per serving, from the foods table
   const meals: PlannedMeal[] = ordered.map((d, i) => {
     const items = fitted[i].items;
     return {
@@ -228,6 +251,7 @@ async function buildDay(ctx: DayContext, dayFeedback: string[], budget: number):
       steps: d.meal.steps.map((s) => s.trim()).filter((s) => s !== ""),
       prep_minutes: Math.max(0, Math.round(d.meal.prep_minutes)),
       nutrition: roundMacros(divideMacros(totalOf(items), d.meal.servings)),
+      origin_recipe_id: d.origin_recipe_id ?? null,
     };
   });
 
@@ -236,7 +260,7 @@ async function buildDay(ctx: DayContext, dayFeedback: string[], budget: number):
   // The ±5% calorie rule is hard (CLAUDE.md conventions): check the final numbers once more
   if (!kcalOnTarget(totals, req.target)) return calorieFail;
 
-  // 5. Protein, fat and carbs must each be within ±5% too (hard, since 11 Dec 2026)
+  // d. Protein, fat and carbs must each be within ±5% too (hard, since 11 Dec 2026)
   const macroMisses: string[] = [];
   const macroNames: [keyof Macros, string][] = [["protein_g", "protein"], ["fat_g", "fat"], ["carbs_g", "carbs"]];
   for (const [key, label] of macroNames) {

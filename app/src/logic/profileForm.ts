@@ -2,24 +2,11 @@
 // The screen keeps every field as text while the user types; this file does the
 // parsing, so it can be unit tested without a phone.
 
-import type { CustomForm } from './customTarget';
-import { ActivityLevel, Sex } from './energy';
-import type { Macros } from './macros';
-import { ageOnDate, GoalInput, GoalType, IsoDate, TargetInput } from './target';
-import { cmToFeetInches, feetInchesToCm, kgToLb, lbToKg, UnitSystem } from './units';
-
-/** The profile as stored on the phone. Always metric (CLAUDE.md rule 7). */
-export interface Profile {
-  units: UnitSystem;
-  sex: Sex;
-  birth_date: IsoDate;
-  height_cm: number;
-  weight_kg: number;
-  activity: ActivityLevel;
-  goal: GoalInput;
-  /** Set when the user chose their own target instead of the suggested one. */
-  custom?: { target_kcal: number; macros: Macros };
-}
+import { customFormFrom, type CustomForm } from './customTarget';
+import type { ActivityLevel, Sex } from './energy';
+import type { Profile } from './profile';
+import type { GoalInput, GoalType, IsoDate } from './target';
+import { cmToFeetInches, feetInchesToCm, kgToLb, lbToKg, type UnitSystem } from './units';
 
 /** The profile screen's fields, as typed. Weights and heights are in `units`. */
 export interface ProfileForm {
@@ -150,21 +137,6 @@ export function parseProfileForm(form: ProfileForm): FormResult {
   };
 }
 
-/** The calculator's input for a saved profile on a given day. */
-export function profileToTargetInput(profile: Profile, today: IsoDate): TargetInput {
-  return {
-    metrics: {
-      sex: profile.sex,
-      age_years: ageOnDate(profile.birth_date, today),
-      height_cm: profile.height_cm,
-      weight_kg: profile.weight_kg,
-      activity: profile.activity,
-    },
-    goal: profile.goal,
-    today,
-  };
-}
-
 /** Rounds for an input box: whole cm, one decimal for weights. */
 function weightText(weight_kg: number | undefined, units: UnitSystem): string {
   if (weight_kg === undefined) return '';
@@ -187,13 +159,7 @@ export function profileToForm(profile: Profile): ProfileForm {
     goal: profile.goal.type,
     goal_weight: weightText(profile.goal.goal_weight_kg, profile.units),
     goal_date: profile.goal.goal_date ? formatAuDate(profile.goal.goal_date) : '',
-    custom: profile.custom
-      ? {
-          protein_g: String(Math.round(profile.custom.macros.protein_g)),
-          fat_g: String(Math.round(profile.custom.macros.fat_g)),
-          carbs_g: String(Math.round(profile.custom.macros.carbs_g)),
-        }
-      : null,
+    custom: profile.custom_macros ? customFormFrom(profile.custom_macros) : null,
   };
 }
 

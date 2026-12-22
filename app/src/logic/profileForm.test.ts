@@ -7,12 +7,11 @@ import {
   parseAuDate,
   parseNumber,
   parseProfileForm,
-  Profile,
   ProfileForm,
   profileToForm,
-  profileToTargetInput,
   switchUnits,
 } from './profileForm';
+import { type Profile, profileToTargetInput } from './profile';
 
 const filled: ProfileForm = {
   ...EMPTY_FORM,
@@ -157,7 +156,7 @@ describe('profileToForm and switchUnits', () => {
   });
 
   it('fills a saved custom target back into the form', () => {
-    const form = profileToForm({ ...profile, custom: { target_kcal: 1800, macros: { protein_g: 140, fat_g: 60, carbs_g: 175 } } });
+    const form = profileToForm({ ...profile, custom_macros: { protein_g: 140, fat_g: 60, carbs_g: 175 } });
     expect(form.custom).toEqual({ protein_g: '140', fat_g: '60', carbs_g: '175' });
   });
 

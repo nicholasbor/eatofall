@@ -9,9 +9,11 @@
 
 import { withSupabase } from "@supabase/server";
 import { claudeWriter, MODEL } from "./claude.ts";
-import { failGeneration, matchFoods, savePlan, startGeneration } from "./db.ts";
+import { isUsersToday } from "../_shared/today.ts";
+import { failGeneration, loadReusable, loadUserData, matchFoods, savePlan, startGeneration } from "./db.ts";
+import { buildInput } from "./input.ts";
 import { generatePlan } from "./plan.ts";
-import { GenerateMealsRequest } from "./request.ts";
+import { GenerateMealsBody } from "./request.ts";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -32,26 +34,43 @@ Deno.serve(
     } catch {
       return json({ error: "invalid_json", message: "The request body must be JSON" }, 400);
     }
-    const parsed = GenerateMealsRequest.safeParse(body);
+    const parsed = GenerateMealsBody.safeParse(body);
     if (!parsed.success) {
       return json({
         error: "invalid_request",
         issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       }, 400);
     }
-    const request = parsed.data;
+    const { plan_date } = parsed.data;
+    if (!isUsersToday(plan_date)) {
+      return json({ error: "wrong_date", message: "Check the date on your phone, then try again." }, 400);
+    }
 
-    // 2. Daily limit (10 per rolling 24 hours), counted in the database
+    // 2. Load the user's profile, preferences and pantry, and work out a safe target
+    let request, pantry, saved;
+    try {
+      const user = await loadUserData(ctx.supabase);
+      const input = buildInput(user.account, user.pantry, plan_date);
+      if (!input.ok) return json({ error: input.error, message: input.message }, 422);
+      request = input.request;
+      pantry = user.pantry;
+      saved = await loadReusable(ctx.supabase, plan_date);
+    } catch (err) {
+      console.error(err);
+      return json({ error: "server_error" }, 500);
+    }
+
+    // 3. Daily limit (10 per rolling 24 hours), counted in the database
     const start = await startGeneration(ctx.supabase);
     if (!start.ok) return json({ error: "rate_limited", message: start.message }, 429);
 
-    // 3. Generate, check and scale the meals
+    // 4. Generate, check and scale the meals
     let plan;
     try {
       plan = await generatePlan(request, {
-        matchFoods: (names) => matchFoods(ctx.supabaseAdmin, names),
+        matchFoods: (names) => matchFoods(ctx.supabaseAdmin, names, pantry),
         writeMeals: claudeWriter(apiKey),
-      });
+      }, saved);
     } catch (err) {
       console.error(err);
       await failGeneration(ctx.supabase, start.generationId, String(err), 0);
@@ -68,10 +87,10 @@ Deno.serve(
       return json(plan, 422);
     }
 
-    // 4. Save the day and return it
+    // 5. Save the day and return it
     try {
-      const planId = await savePlan(ctx.supabase, start.generationId, request.plan_date, plan, MODEL);
-      return json({ plan_id: planId, plan_date: request.plan_date, ...plan });
+      const planId = await savePlan(ctx.supabase, start.generationId, plan_date, plan, MODEL);
+      return json({ plan_id: planId, plan_date, ...plan });
     } catch (err) {
       console.error(err);
       await failGeneration(ctx.supabase, start.generationId, String(err), plan.ai_calls);

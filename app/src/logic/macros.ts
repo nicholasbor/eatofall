@@ -1,7 +1,7 @@
 // Protein, fat and carbs for a daily calorie target.
 // Source: docs/calorie-logic.md, section 7.
 
-import { GoalType } from './target';
+import type { GoalType } from './target.ts';
 
 export const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const;
 

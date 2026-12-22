@@ -4,30 +4,23 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 
 ## Flow for "Generate today's meals"
 
-1. The app sends the pantry, daily calorie and macro targets, dietary preferences, and the user's chosen number of meals and snacks to `POST /generate-meals`.
-2. The backend first fills slots from the user's saved and liked recipes that fit the pantry. These need no AI call: code rescales them to the target.
+1. The app asks `POST /generate-meals` for a date. The backend loads the user's profile, preferences, pantry and number of meals and snacks, and works out the target itself (an unsafe goal is refused).
+2. The backend first fills slots from the user's saved and liked recipes that fit the pantry. These need no AI call: code rescales them to the target. A recipe eaten that day or in the 2 days before is skipped. If a day built with saved recipes can't hit the target, it starts again without them.
 3. Any remaining slots go to the LLM (Haiku tier) as JSON, with every ingredient in grams and only pantry ingredients allowed (plus basics like salt, pepper, water). Excluded ingredients and groups are never offered; liked cuisines are favoured, disliked ones avoided.
 4. The backend validates the JSON. If it's malformed, uses ingredients the user doesn't have, or contains an excluded ingredient, it retries once.
 5. Each ingredient is matched to a row in the nutrition database, and real calories and macros are calculated.
 6. Portions are scaled so the day lands within ±5% of the calorie target and within ±5% of each macro (hard). A day still outside ±5% on a macro gets one more AI call, told which way it was off; then it is refused.
 7. The backend returns the meals with calculated nutrition per serving.
 
-## Request (M3)
+## Request
 
-`POST /generate-meals` needs a signed-in user (`Authorization: Bearer <JWT>`). Until M4 the app sends everything in the body:
+`POST /generate-meals` needs a signed-in user (`Authorization: Bearer <JWT>`). The body is only the day, which must be the user's own today:
 
 ```json
-{
-  "plan_date": "2026-12-12",
-  "target": { "kcal": 2000, "protein_g": 150, "fat_g": 60, "carbs_g": 215 },
-  "meals_per_day": 3,
-  "snacks_per_day": 1,
-  "pantry": ["rolled oats", "milk", "banana", "chicken breast"],
-  "preferences": { "cuisine_like": ["Thai"], "cuisine_dislike": [], "exclude_food": [], "exclude_group": ["lactose"] }
-}
+{ "plan_date": "2026-12-22" }
 ```
 
-`kcal` must be 1,200–6,000 and `4P + 9F + 4C` within ±5% of it. Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `flags` for pantry items left out); 400 bad request; 422 when no valid plan could be made (with `problems`); 429 over the daily limit. Saved recipes are not reused yet (step 2 comes with M4).
+Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `flags` for pantry items left out); 400 bad request (`wrong_date` if the phone's date is wrong); 422 when no plan can be made (`no_profile`, `target_blocked`, `empty_pantry`, or `generation_failed` with `problems`); 429 over the daily limit.
 
 ## JSON contract
 

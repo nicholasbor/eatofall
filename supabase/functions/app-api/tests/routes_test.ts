@@ -1,0 +1,116 @@
+import { assertEquals } from "@std/assert";
+import { type ApiRequest, handle } from "../routes.ts";
+
+const NOW = new Date("2026-12-22T01:00:00Z");
+const PROFILE = {
+  units: "metric",
+  sex: "male",
+  birth_date: "1990-01-01",
+  height_cm: 180,
+  weight_kg: 80,
+  activity: "moderate",
+  goal: { type: "maintenance" },
+};
+
+/** A fake database: records every call, and answers from `answers`. */
+function fakeDeps(answers: Record<string, unknown> = {}) {
+  const calls: { as: "user" | "backend"; name: string; args: unknown }[] = [];
+  const caller = (as: "user" | "backend") => (name: string, args?: Record<string, unknown>) => {
+    calls.push({ as, name, args });
+    const answer = answers[name];
+    return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer ?? null);
+  };
+  return { calls, asUser: caller("user"), asBackend: caller("backend"), now: NOW };
+}
+
+/** "GET /foods?q=x" -> an ApiRequest */
+function request(line: string, body: unknown = null): ApiRequest {
+  const [method, target] = line.split(" ");
+  const url = new URL(target, "http://test");
+  return { method, path: url.pathname.split("/").filter((p) => p !== ""), query: url.searchParams, body };
+}
+
+Deno.test("each route runs its own database function", async () => {
+  const cases: [string, unknown, string, unknown][] = [
+    ["GET /account", null, "get_account", undefined],
+    ["PUT /settings", { meals_per_day: 2 }, "save_settings", { p_settings: { meals_per_day: 2 } }],
+    ["GET /pantry", null, "get_pantry", undefined],
+    ["POST /pantry", { food_id: 5, name: " milk " }, "add_pantry_item", { p_food_id: 5, p_name: "milk" }],
+    ["DELETE /pantry/12", null, "remove_pantry_item", { p_pantry_item_id: 12 }],
+    ["GET /plans/2026-12-22", null, "get_meal_plan", { p_date: "2026-12-22" }],
+    ["GET /recipes", null, "get_saved_recipes", undefined],
+    ["GET /recipes/7", null, "get_recipe", { p_recipe_id: 7 }],
+    ["PUT /recipes/7/marks", { liked: true, saved: false }, "mark_recipe", {
+      p_recipe_id: 7,
+      p_liked: true,
+      p_saved: false,
+    }],
+  ];
+  for (const [line, body, name, args] of cases) {
+    const deps = fakeDeps({ [name]: { done: name } });
+    const r = await handle(request(line, body), deps);
+    assertEquals(r, { status: 200, body: { done: name } }, line);
+    assertEquals(deps.calls, [{ as: "user", name, args }], line);
+  }
+});
+
+Deno.test("only the food search uses the backend's key, and needs 2 letters", async () => {
+  const deps = fakeDeps({ search_foods: [{ food_id: 1 }] });
+  assertEquals((await handle(request("GET /foods?q=mi"), deps)).body, [{ food_id: 1 }]);
+  assertEquals(deps.calls[0].as, "backend");
+  assertEquals((await handle(request("GET /foods?q=m"), deps)).body, []);
+  assertEquals(deps.calls.length, 1);
+});
+
+Deno.test("a safe profile is saved", async () => {
+  const deps = fakeDeps({ get_account: { profile: null }, save_profile: "saved" });
+  const r = await handle(request("PUT /profile", { today: "2026-12-22", profile: PROFILE }), deps);
+  assertEquals(r, { status: 200, body: "saved" });
+});
+
+Deno.test("unsafe profiles are never saved, whatever the app sends", async () => {
+  const unsafe = [
+    { ...PROFILE, birth_date: "2010-01-01" }, // under 18
+    { ...PROFILE, goal: { type: "lose_fat", goal_weight_kg: 55, goal_date: "2028-01-01" } }, // BMI under 18.5
+    { ...PROFILE, goal: { type: "lose_fat", goal_weight_kg: 70, goal_date: "2027-01-10" } }, // too fast
+    { ...PROFILE, custom_macros: { protein_g: 50, fat_g: 20, carbs_g: 50 } }, // 580 kcal
+  ];
+  for (const profile of unsafe) {
+    const deps = fakeDeps({ get_account: { profile: null } });
+    const r = await handle(request("PUT /profile", { today: "2026-12-22", profile }), deps);
+    assertEquals(r.status, 422);
+    assertEquals(deps.calls.map((c) => c.name), ["get_account"]);
+  }
+});
+
+Deno.test("a made-up date can't be used to get around the checks", async () => {
+  const deps = fakeDeps();
+  const r = await handle(request("PUT /profile", { today: "2030-01-01", profile: PROFILE }), deps);
+  assertEquals(r.status, 400);
+  assertEquals(deps.calls, []);
+});
+
+Deno.test("bad requests are refused before the database is touched", async () => {
+  const bad: [string, unknown, number][] = [
+    ["GET /nope", null, 404],
+    ["DELETE /account", null, 404],
+    ["DELETE /pantry/abc", null, 404],
+    ["GET /plans/today", null, 404],
+    ["GET /recipes/7/extra", null, 404],
+    ["GET /pantry/1/2/3", null, 404],
+    ["PUT /settings", { meals_per_day: 9 }, 400],
+    ["POST /pantry", { name: "milk" }, 400],
+    ["PUT /preferences", { exclude_group: ["chocolate"] }, 400],
+  ];
+  for (const [line, body, status] of bad) {
+    const deps = fakeDeps();
+    assertEquals((await handle(request(line, body), deps)).status, status, line);
+    assertEquals(deps.calls, [], line);
+  }
+});
+
+Deno.test("someone else's recipe and an unknown food are 'not found'", async () => {
+  assertEquals((await handle(request("GET /recipes/7"), fakeDeps())).status, 404);
+  const noFood = fakeDeps({ add_pantry_item: Object.assign(new Error("fk"), { code: "23503" }) });
+  assertEquals((await handle(request("POST /pantry", { food_id: 1, name: "x" }), noFood)).status, 404);
+});

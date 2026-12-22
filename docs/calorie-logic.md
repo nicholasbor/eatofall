@@ -32,6 +32,8 @@ required daily deficit = (W_now − W_goal) × 7700 ÷ days until goal date
 
 Daily target = TDEE − required daily deficit.
 
+"Days until goal date" is counted from the day the current weight was measured, not from today. That keeps the target steady between weigh-ins. Counted from today, the deficit would grow a little every day, and a goal set at the earliest safe date would be blocked the next morning. The goal date must still be after today.
+
 ## 4. Goal types
 
 | Goal | Daily target | Expected change |

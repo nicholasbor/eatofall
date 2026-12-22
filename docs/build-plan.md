@@ -24,5 +24,12 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [x] Table grants fix (`20261211130000_table_grants.sql`): newer Supabase projects don't auto-grant the API roles
   - Moved to M4: reuse saved and liked recipes before calling the AI (needs saving and liking)
 - [ ] **M4 — Connect and ship:** sign-in, pantry, preferences, Today, meal detail, saved recipes and settings screens; `api.ts` wired to the backend; build a signed APK and install on both phones
+  - [x] SQL migration `20261222090000_app_data.sql`: profiles, weight log, preferences, pantry, saved recipes, and the functions behind the endpoints; SQL tests in `supabase/tests/app_data_tests.sql`
+  - [x] Edge Function `app-api`; `generate-meals` now reads the saved profile and pantry, and enforces the full safe range on the backend
+  - [x] Saved and liked recipes are reused before calling the AI
+  - [x] Sign-in, set-up, Today, Pantry, Meal detail, Saved recipes, Settings, Food preferences and About screens
+  - [ ] Run the migration, deploy both functions, turn off sign-ups and make the accounts (`supabase/README.md`, "M4")
+  - [ ] Try it on a phone with Expo Go
+  - [ ] Build the signed APK and install it on both phones (`docs/build-apk.md`)
 - [ ] **V2:** batch cooking, swap one meal, weight log
 - [ ] **Later — Migrate backend:** FastAPI + Postgres on a Lightsail server, same endpoints, app points to the new URL

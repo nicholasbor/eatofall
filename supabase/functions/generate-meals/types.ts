@@ -68,6 +68,20 @@ export interface PlannedMeal {
   prep_minutes: number;
   /** Per serving. Calculated from the foods table, never from the AI. */
   nutrition: Macros;
+  /** Set when this is a saved recipe used again: the recipe it came from. */
+  origin_recipe_id: number | null;
+}
+
+/** A liked or saved recipe that may be used again without an AI call. */
+export interface SavedRecipe {
+  recipe_id: number;
+  slot: Slot;
+  name: string;
+  cuisine: string | null;
+  servings: number;
+  ingredients: RecipeIngredient[];
+  steps: string[];
+  prep_minutes: number | null;
 }
 
 /** Something the user should know about, e.g. a pantry item we couldn't find. */

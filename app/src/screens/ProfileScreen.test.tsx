@@ -1,23 +1,22 @@
 // Screen tests render ProfileScreen in memory (no phone needed) and press
 // things the way a user would, using React Native Testing Library.
 
-import { describe, expect, it, jest } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
+import * as api from '../api';
+import { NEW_ACCOUNT, PROFILE, renderScreen } from '../testing/renderScreen';
 import { ProfileScreen } from './ProfileScreen';
 
-jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
-);
-// Icons and font files aren't needed to test behaviour.
-jest.mock('@expo/vector-icons/Ionicons', () => {
-  const Icon = () => null;
-  Icon.glyphMap = {};
-  return Icon;
+jest.mock('../api');
+const saveProfile = jest.mocked(api.saveProfile);
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  saveProfile.mockReset();
+  saveProfile.mockImplementation(async (profile) => ({ ...NEW_ACCOUNT, profile }));
 });
-jest.mock('../theme/fonts', () => ({ fontAssets: {} }));
-jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
 /** A date `days` from now, as DD/MM/YYYY. */
 function inDays(days: number): string {
@@ -40,12 +39,12 @@ async function fillIn(goalWeight: string, goalDate: string) {
 
 describe('ProfileScreen', () => {
   it('asks for the missing fields first', async () => {
-    await render(<ProfileScreen />);
+    await renderScreen(<ProfileScreen />, NEW_ACCOUNT);
     expect(await screen.findByText(/To see your target, fill in: sex/)).toBeTruthy();
   });
 
   it('blocks a goal date that is too soon and offers a safe one', async () => {
-    await render(<ProfileScreen />);
+    await renderScreen(<ProfileScreen />, NEW_ACCOUNT);
     // 20 kg in 30 days needs far more than the safe deficit allows
     await fillIn('60', inDays(30));
     expect(screen.getByText('This goal can’t be saved yet')).toBeTruthy();
@@ -55,30 +54,29 @@ describe('ProfileScreen', () => {
   });
 
   it('blocks a goal weight under BMI 18.5', async () => {
-    await render(<ProfileScreen />);
+    await renderScreen(<ProfileScreen />, NEW_ACCOUNT);
     await fillIn('55', '01/01/2099');
     expect(screen.getByText(/below a healthy weight for your height/)).toBeTruthy();
   });
 
   it('shows the target and saves the profile in metric', async () => {
-    await render(<ProfileScreen />);
+    await renderScreen(<ProfileScreen />, NEW_ACCOUNT);
     await fillIn('75', '01/01/2099');
     expect(screen.getByText('Daily target')).toBeTruthy();
     await fireEvent.press(screen.getByText('Save profile'));
     expect(await screen.findByText('Saved')).toBeTruthy();
-    const saved = JSON.parse((await AsyncStorage.getItem('eatofall.profile.v1')) as string);
-    expect(saved).toMatchObject({ sex: 'male', height_cm: 180, weight_kg: 80, birth_date: '1990-01-01' });
+    expect(saveProfile.mock.calls[0][0]).toMatchObject({ sex: 'male', height_cm: 180, weight_kg: 80, birth_date: '1990-01-01' });
   });
 
   it('adds the slashes in a date as you type', async () => {
-    await render(<ProfileScreen />);
+    await renderScreen(<ProfileScreen />, NEW_ACCOUNT);
     await screen.findByText('Your profile');
     await fireEvent.changeText(screen.getByLabelText('Date of birth'), '01011990');
     expect(screen.getByDisplayValue('01/01/1990')).toBeTruthy();
   });
 
   it('switches units when you tap kg', async () => {
-    await render(<ProfileScreen />);
+    await renderScreen(<ProfileScreen />, NEW_ACCOUNT);
     await fillIn('75', '01/01/2099');
     await fireEvent.press(screen.getAllByLabelText('Switch to pounds, feet and inches')[0]);
     expect(screen.getByLabelText('Current weight in lb').props.value).toBe('176.4');
@@ -88,7 +86,7 @@ describe('ProfileScreen', () => {
   });
 
   it('works out your own calories from your macros, inside the safe range only', async () => {
-    await render(<ProfileScreen />);
+    await renderScreen(<ProfileScreen />, NEW_ACCOUNT);
     await fillIn('75', '01/01/2099');
     await fireEvent.press(screen.getByText('Set my own'));
     await fireEvent.changeText(screen.getByLabelText('Protein in g'), '160');
@@ -104,15 +102,26 @@ describe('ProfileScreen', () => {
     expect(screen.queryByText(/These macros come to/)).toBeNull();
     await fireEvent.press(screen.getByText('Save profile'));
     expect(await screen.findByText('Saved')).toBeTruthy();
-    const saved = JSON.parse((await AsyncStorage.getItem('eatofall.profile.v1')) as string);
-    expect(saved.custom).toEqual({ target_kcal: 2270, macros: { protein_g: 160, fat_g: 70, carbs_g: 250 } });
+    expect(saveProfile.mock.calls[0][0].custom_macros).toEqual({ protein_g: 160, fat_g: 70, carbs_g: 250 });
   });
 
-  it('cycles the theme from the small toggle and remembers it', async () => {
-    await render(<ProfileScreen />);
-    await screen.findByLabelText('Theme: Match phone. Tap to change.');
-    await fireEvent.press(screen.getByLabelText('Theme: Match phone. Tap to change.'));
-    expect(screen.getByLabelText('Theme: Light. Tap to change.')).toBeTruthy();
-    expect(await AsyncStorage.getItem('eatofall.theme.v1')).toBe('light');
+  it('starts from the profile an older version kept on the phone, then removes it', async () => {
+    const { weighed_on, custom_macros, ...old } = PROFILE;
+    const custom = { target_kcal: 2270, macros: { protein_g: 160, fat_g: 70, carbs_g: 250 } };
+    await AsyncStorage.setItem('eatofall.profile.v1', JSON.stringify({ ...old, custom }));
+    await renderScreen(<ProfileScreen />, NEW_ACCOUNT);
+    expect(await screen.findByDisplayValue('180')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Save profile'));
+    expect(saveProfile.mock.calls[0][0].custom_macros).toEqual(custom.macros);
+    await waitFor(async () => expect(await AsyncStorage.getItem('eatofall.profile.v1')).toBeNull());
+  });
+
+  it('keeps what you typed when saving fails', async () => {
+    saveProfile.mockRejectedValue(new Error('offline'));
+    await renderScreen(<ProfileScreen />, { ...NEW_ACCOUNT, profile: PROFILE });
+    await fireEvent.changeText(await screen.findByLabelText('Current weight in kg'), '79');
+    await fireEvent.press(screen.getByText('Save profile'));
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy();
+    expect(screen.getByLabelText('Current weight in kg').props.value).toBe('79');
   });
 });

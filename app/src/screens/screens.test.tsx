@@ -126,6 +126,23 @@ describe('Today', () => {
     expect(screen.queryByText('Generate today’s meals')).toBeNull();
   });
 
+  it('plans from the pantry unless told otherwise', async () => {
+    mock.generateMeals.mockResolvedValue({ plan_id: 1, flags: [] });
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Generate today’s meals'));
+    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'pantry', ideas: '' });
+  });
+
+  it('plans with any ingredients and your ideas, even with an empty pantry', async () => {
+    mock.getPantry.mockResolvedValue([]);
+    mock.generateMeals.mockResolvedValue({ plan_id: 1, flags: [] });
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Any ingredients'));
+    await fireEvent.changeText(screen.getByLabelText('What do you feel like? (optional)'), ' tacos for dinner ');
+    await fireEvent.press(screen.getByText('Generate today’s meals'));
+    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'any', ideas: 'tacos for dinner' });
+  });
+
   it('blocks generating when the goal is no longer safe', async () => {
     const past = { type: 'lose_fat' as const, goal_weight_kg: 75, goal_date: '2020-01-01' };
     await renderScreen(<TodayScreen />, { ...ACCOUNT, profile: { ...PROFILE, goal: past } });

@@ -233,9 +233,21 @@ export const removePantryItem = (pantry_item_id: number) =>
 /** The current plan for a day, or null if there isn't one yet. */
 export const getMealPlan = (date: IsoDate) => call<MealPlan | null>('GET', `/app-api/plans/${date}`);
 
+/** Cook from the user's pantry, or from any common supermarket ingredient. */
+export type MealSource = 'pantry' | 'any';
+
+export interface MealWishes {
+  source: MealSource;
+  /** What the user feels like eating, in their own words. '' = no wishes. */
+  ideas: string;
+}
+
+/** The backend refuses longer ideas (generate-meals/request.ts). */
+export const MAX_IDEAS_LENGTH = 200;
+
 /** Writes a new day of meals. Slow: the AI usually takes 10 to 40 seconds. */
-export const generateMeals = (plan_date: IsoDate) =>
-  call<{ plan_id: number; flags: Flag[] }>('POST', '/generate-meals', { plan_date }, 150_000);
+export const generateMeals = (plan_date: IsoDate, wishes: MealWishes) =>
+  call<{ plan_id: number; flags: Flag[] }>('POST', '/generate-meals', { plan_date, ...wishes }, 150_000);
 
 export const getSavedRecipes = () => call<Recipe[]>('GET', '/app-api/recipes');
 

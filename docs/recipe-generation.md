@@ -4,9 +4,9 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 
 ## Flow for "Generate today's meals"
 
-1. The app asks `POST /generate-meals` for a date. The backend loads the user's profile, preferences, pantry and number of meals and snacks, and works out the target itself (an unsafe goal is refused).
-2. The backend first fills slots from the user's saved and liked recipes that fit the pantry. These need no AI call: code rescales them to the target. A recipe eaten that day or in the 2 days before is skipped. If a day built with saved recipes can't hit the target, it starts again without them.
-3. Any remaining slots go to the LLM (Haiku tier) as JSON, with every ingredient in grams and only pantry ingredients allowed (plus basics like salt, pepper, water). Excluded ingredients and groups are never offered; liked cuisines are favoured, disliked ones avoided.
+1. The app asks `POST /generate-meals` for a date, saying where the ingredients come from (the pantry, or any common ingredient) and, if the user typed something, what they feel like eating. The backend loads the user's profile, preferences, those ingredients and number of meals and snacks, and works out the target itself (an unsafe goal is refused).
+2. The backend first fills slots from the user's saved and liked recipes that fit the ingredients. If the user said what they feel like eating, this step is skipped. Saved recipes need no AI call: code rescales them to the target. A recipe eaten that day or in the 2 days before is skipped. If a day built with saved recipes can't hit the target, it starts again without them.
+3. Any remaining slots go to the LLM (Haiku tier) as JSON, with every ingredient in grams and only the ingredients from step 1 allowed (plus basics like salt, pepper, water). Excluded ingredients and groups are never offered; liked cuisines are favoured, disliked ones avoided.
 4. The backend validates the JSON. If it's malformed, uses ingredients the user doesn't have, or contains an excluded ingredient, it retries once.
 5. Each ingredient is matched to a row in the nutrition database, and real calories and macros are calculated.
 6. Portions are scaled so the day lands within ±5% of the calorie target and within ±5% of each macro (hard). A day still outside ±5% on a macro gets one more AI call, told which way it was off; then it is refused.
@@ -14,13 +14,25 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 
 ## Request
 
-`POST /generate-meals` needs a signed-in user (`Authorization: Bearer <JWT>`). The body is only the day, which must be the user's own today:
+`POST /generate-meals` needs a signed-in user (`Authorization: Bearer <JWT>`). The body:
 
 ```json
-{ "plan_date": "2026-12-22" }
+{ "plan_date": "2026-12-22", "source": "any", "ideas": "tacos for dinner" }
 ```
 
+- `plan_date`: the user's own today.
+- `source`: `pantry` (the default) or `any`, see "Planning without the pantry" below.
+- `ideas`: what the user feels like eating, up to 200 characters; empty by default. It works with either source. It only steers the AI: every check still applies, so it can't bring in an excluded food or change the target.
+
 Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `flags` for pantry items left out); 400 bad request (`wrong_date` if the phone's date is wrong); 422 when no plan can be made (`no_profile`, `target_blocked`, `empty_pantry`, or `generation_failed` with `problems`); 429 over the daily limit.
+
+## Planning without the pantry
+
+With `source: "any"`, the AI is offered the `common_ingredients` table (about 230 everyday supermarket foods) instead of the pantry. Everything after that is the same: exclusions, recipe checks, scaling and the ±5% limits.
+
+It is a fixed list because every ingredient needs the right food behind it for its calories and food group tags. Letting the AI use any name and guessing the food afterwards was tested on about 200 names and rejected: too many had no confident match (tempeh, garam masala, black beans), and some were confidently wrong ("olives" matched olive oil, "white fish" matched battered fish).
+
+To add an ingredient, add a line to `supabase/seed/common_ingredients.sql` and run the file again. Check its food group tags first; sauces often need an override in `seed/food_group_rules.sql`, because their FSANZ name doesn't say what's in them.
 
 ## JSON contract
 

@@ -8,6 +8,7 @@ import type * as Api from '../api';
 
 const real = jest.requireActual<typeof Api>('../api');
 export const ApiError = real.ApiError;
+export const MAX_IDEAS_LENGTH = real.MAX_IDEAS_LENGTH;
 
 export const signIn = jest.fn<typeof Api.signIn>();
 export const signOut = jest.fn<typeof Api.signOut>();

@@ -10,7 +10,7 @@
 import { withSupabase } from "@supabase/server";
 import { claudeWriter, MODEL } from "./claude.ts";
 import { isUsersToday } from "../_shared/today.ts";
-import { failGeneration, loadReusable, loadUserData, matchFoods, savePlan, startGeneration } from "./db.ts";
+import { failGeneration, loadAccount, loadFoods, loadReusable, matchFoods, savePlan, startGeneration } from "./db.ts";
 import { buildInput } from "./input.ts";
 import { generatePlan } from "./plan.ts";
 import { GenerateMealsBody } from "./request.ts";
@@ -41,19 +41,22 @@ Deno.serve(
         issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       }, 400);
     }
-    const { plan_date } = parsed.data;
+    const { plan_date, source, ideas } = parsed.data;
     if (!isUsersToday(plan_date)) {
       return json({ error: "wrong_date", message: "Check the date on your phone, then try again." }, 400);
     }
 
-    // 2. Load the user's profile, preferences and pantry, and work out a safe target
+    // 2. Load the user's profile, preferences and the foods to cook with, and work out a safe target
     let request, pantry, saved;
     try {
-      const user = await loadUserData(ctx.supabase);
-      const input = buildInput(user.account, user.pantry, plan_date);
+      let account;
+      [account, pantry] = await Promise.all([
+        loadAccount(ctx.supabase),
+        loadFoods(ctx.supabase, ctx.supabaseAdmin, source),
+      ]);
+      const input = buildInput(account, pantry, plan_date, { source, ideas });
       if (!input.ok) return json({ error: input.error, message: input.message }, 422);
       request = input.request;
-      pantry = user.pantry;
       saved = await loadReusable(ctx.supabase, plan_date);
     } catch (err) {
       console.error(err);

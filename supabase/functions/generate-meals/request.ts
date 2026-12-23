@@ -8,13 +8,24 @@
 import { z } from "zod";
 import { FOOD_GROUP_TAGS } from "../_shared/foodGroups.ts";
 
+/** Where ingredients come from: the user's pantry, or any common supermarket food. */
+export const Source = z.enum(["pantry", "any"]);
+export type Source = z.infer<typeof Source>;
+
+export const MAX_IDEAS_LENGTH = 200;
+/** What the user feels like eating, in their own words. Kept to one line for the prompt. */
+const Ideas = z.string().max(MAX_IDEAS_LENGTH).transform((text) => text.replace(/\s+/g, " ").trim());
+
 /**
- * The body of the request: only the day. The target, pantry and preferences
- * come from the database, so the app can't ask for an unsafe target.
+ * The body of the request: the day, and what the user wants to eat. The target,
+ * pantry and preferences come from the database, so the app can't ask for an
+ * unsafe target. An older app that sends only the day still works.
  */
 export const GenerateMealsBody = z.object({
   /** The user's own calendar date, 'YYYY-MM-DD'. */
   plan_date: z.iso.date(),
+  source: Source.default("pantry"),
+  ideas: Ideas.default(""),
 });
 
 /** The lowest floor in docs/calorie-logic.md (1,200 kcal). */
@@ -37,8 +48,10 @@ export const GenerateMealsRequest = z
     }),
     meals_per_day: z.number().int().min(1).max(3),
     snacks_per_day: z.number().int().min(0).max(3),
-    /** Pantry item names as the user typed them, e.g. "rolled oats". */
-    pantry: z.array(shortText).min(1).max(150),
+    source: Source.default("pantry"),
+    ideas: Ideas.default(""),
+    /** Names of the foods to cook with, e.g. "rolled oats": the pantry, or the common ingredients. */
+    pantry: z.array(shortText).min(1).max(400),
     preferences: z
       .object({
         cuisine_like: z.array(shortText).max(20).default([]),

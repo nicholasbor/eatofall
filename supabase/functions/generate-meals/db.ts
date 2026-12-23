@@ -5,6 +5,7 @@
 import type { SupabaseContext } from "@supabase/server";
 import type { PlanResult } from "./plan.ts";
 import type { Account, PantryItem } from "./input.ts";
+import type { Source } from "./request.ts";
 import type { Food, SavedRecipe } from "./types.ts";
 
 /** A supabase-js client, as withSupabase hands it to index.ts. */
@@ -51,13 +52,14 @@ async function call<T>(db: SupabaseClient, name: string, args: Record<string, un
   return data as T;
 }
 
-/** What the user has saved: profile, settings, preferences, pantry. `db` is the signed-in user's client. */
-export async function loadUserData(db: SupabaseClient): Promise<{ account: Account; pantry: PantryItem[] }> {
-  const [account, pantry] = await Promise.all([
-    call<Account>(db, "get_account"),
-    call<PantryItem[]>(db, "get_pantry"),
-  ]);
-  return { account, pantry };
+/** The user's profile, settings and preferences. `db` is the signed-in user's client. */
+export function loadAccount(db: SupabaseClient): Promise<Account> {
+  return call<Account>(db, "get_account");
+}
+
+/** The foods to cook with: the user's pantry, or the list of common supermarket foods (backend-only). */
+export function loadFoods(db: SupabaseClient, admin: SupabaseClient, source: Source): Promise<PantryItem[]> {
+  return source === "any" ? call<PantryItem[]>(admin, "common_ingredients") : call<PantryItem[]>(db, "get_pantry");
 }
 
 export function loadReusable(db: SupabaseClient, planDate: string): Promise<SavedRecipe[]> {

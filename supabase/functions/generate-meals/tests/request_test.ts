@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import { GenerateMealsRequest } from "../request.ts";
+import { GenerateMealsBody, GenerateMealsRequest } from "../request.ts";
 
 const VALID = {
   plan_date: "2026-12-12",
@@ -38,4 +38,19 @@ Deno.test("bad dates, slots, pantry and food groups are refused", () => {
     { ...VALID, preferences: { exclude_group: ["chocolate"] } },
   ];
   for (const b of bad) assertEquals(GenerateMealsRequest.safeParse(b).success, false, JSON.stringify(b));
+});
+
+Deno.test("the body: only the date is needed, so an older app still works", () => {
+  assertEquals(GenerateMealsBody.parse({ plan_date: "2026-12-12" }), {
+    plan_date: "2026-12-12",
+    source: "pantry",
+    ideas: "",
+  });
+});
+
+Deno.test("the body: ideas are kept to one short line, and the source must be one we know", () => {
+  const body = { plan_date: "2026-12-12", source: "any", ideas: "  tacos\n\nfor dinner " };
+  assertEquals(GenerateMealsBody.parse(body).ideas, "tacos for dinner");
+  assertEquals(GenerateMealsBody.safeParse({ ...body, ideas: "x".repeat(201) }).success, false);
+  assertEquals(GenerateMealsBody.safeParse({ ...body, source: "takeaway" }).success, false);
 });

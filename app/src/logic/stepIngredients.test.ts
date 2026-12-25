@@ -73,10 +73,12 @@ describe('ingredientsByStep', () => {
     expect(find('', ['oats'])).toEqual([]);
   });
 
-  it('says when an ingredient is in more than one step', () => {
+  it('says when an ingredient may not all go in at once', () => {
+    const half = ingredientsByStep({ steps: ['Heat half the oil.'], ingredients: [{ name: 'olive oil', food_id: 1, food_name: '', grams: 9 }] });
+    expect(half[0][0].inTotal).toBe(true);
     const ingredients = ['garlic', 'rice'].map((name, food_id) => ({ name, food_id, food_name: name, grams: 10 }));
-    const steps = ['Fry half the garlic.', 'Add the rice and the rest of the garlic.'];
-    expect(ingredientsByStep({ steps, ingredients }).map((s) => s.map((i) => [i.ingredient.name, i.inOtherSteps]))).toEqual([
+    const steps = ['Fry the garlic.', 'Add the rice and stir through the garlic.'];
+    expect(ingredientsByStep({ steps, ingredients }).map((s) => s.map((i) => [i.ingredient.name, i.inTotal]))).toEqual([
       [['garlic', true]],
       [['garlic', true], ['rice', false]],
     ]);

@@ -173,12 +173,12 @@ function Steps({ session: { recipe, servings, step: savedStep }, onStep, onFinis
                 <Text style={styles.panelTitle} accessibilityRole="header">
                   For this step
                 </Text>
-                {byStep[step].map(({ ingredient, inOtherSteps }) => (
+                {byStep[step].map(({ ingredient, inTotal }) => (
                   <View key={ingredient.food_id} style={styles.ingredient} accessible>
                     <Text style={[styles.ingredientName, styles.fill]}>{capitalise(ingredient.name)}</Text>
                     <Text style={styles.ingredientAmount}>
                       {formatGrams(gramsForServings(ingredient.grams, recipe.servings, servings))}
-                      {inOtherSteps ? ' in total' : ''}
+                      {inTotal ? ' in total' : ''}
                     </Text>
                   </View>
                 ))}

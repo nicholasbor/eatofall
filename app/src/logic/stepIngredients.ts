@@ -7,8 +7,8 @@ type Ingredient = Recipe['ingredients'][number];
 
 export interface StepIngredient {
   ingredient: Ingredient;
-  /** Other steps name it too, so its amount may not all go in now. */
-  inOtherSteps: boolean;
+  /** Another step names it, or this one says "half", so the amount may not all go in now. */
+  inTotal: boolean;
 }
 
 const list = (words: string) => new Set(words.split(' '));
@@ -130,12 +130,18 @@ function namedIn(step: string, ingredients: Ingredient[]): Set<Ingredient> {
   return found;
 }
 
+/** "Half the oil", "the rest of the garlic". */
+const ONLY_PART = /\b(half|third|quarter|some|most|rest|remaining|reserved)\b/i;
+
 /** For each step, its ingredients in the recipe's order. */
 export function ingredientsByStep(recipe: Pick<Recipe, 'steps' | 'ingredients'>): StepIngredient[][] {
   const named = recipe.steps.map((step) => namedIn(step, recipe.ingredients));
-  return named.map((here) =>
+  return named.map((here, step) =>
     recipe.ingredients
       .filter((ingredient) => here.has(ingredient))
-      .map((ingredient) => ({ ingredient, inOtherSteps: named.filter((s) => s.has(ingredient)).length > 1 })),
+      .map((ingredient) => ({
+        ingredient,
+        inTotal: ONLY_PART.test(recipe.steps[step]) || named.filter((s) => s.has(ingredient)).length > 1,
+      })),
   );
 }

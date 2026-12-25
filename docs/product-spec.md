@@ -65,7 +65,8 @@ Seven screens for the MVP. A first-time user goes sign-in → profile → target
 2. **Profile setup:** units, body metrics, activity level, goal type, goal weight and date. Shows the calculated target and blocks unsafe goals before saving.
 3. **Today:** the planned calories and macros against the daily target, one bar split by meal, and today's meals (if any). To plan: a choice of "My pantry" or "Any ingredients", an optional "What do you feel like?" box and a "Generate today's meals" button. When a goal is reached or its date passes, it offers Maintenance. Today's meals and their recipes can be read offline.
 4. **Pantry:** add ingredients and packaged products with autocomplete or by scanning a barcode, remove ones that run out.
-5. **Meal detail:** ingredients, steps, a servings selector, nutrition per serving, and like and save buttons.
+5. **Meal detail:** ingredients to tick off as "I have it", steps, a servings selector, nutrition per serving, and like and save buttons. Ticks are a checklist kept on the phone; they never change the pantry, the amounts or the nutrition. "Start cooking" always works, and says how many ingredients aren't ticked.
+   - **Cooking** (from Meal detail): one large step at a time with a progress bar, Back and Next, a list of all steps, and the amounts of the ingredients the step names. The screen stays awake. Leaving keeps the step, so the recipe offers "Resume cooking"; finishing clears the ticks and the step.
 6. **Saved recipes:** liked and saved recipes, ready to reuse.
 7. **Settings:** metric or imperial, meals and snacks per day, custom macro targets, dietary preferences, About / Data sources (required by the FSANZ licence).
 8. **Weight log** (V2, from Settings): today's weigh-in, the new daily target, and past weigh-ins. A weigh-in always saves; if the goal is no longer safe at the new weight, meals can't be planned until the goal is changed.

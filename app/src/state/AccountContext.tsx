@@ -9,6 +9,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import * as api from '../api';
 import type { Account } from '../api';
 import { cacheAccount, clearCachedAccount, loadCachedAccount } from '../storage/accountStorage';
+import { clearCooking } from '../storage/cookingStorage';
 import { clearCachedPlan } from '../storage/planStorage';
 
 export type AccountState =
@@ -76,7 +77,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   );
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const signOut = useCallback(async () => {
-    await Promise.all([clearCachedAccount(), clearCachedPlan()]).catch(() => undefined);
+    await Promise.all([clearCachedAccount(), clearCachedPlan(), clearCooking()]).catch(() => undefined);
     await api.signOut();
   }, []);
 

@@ -6,12 +6,14 @@ interface Props {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Taller, with bigger text: for hands that are busy cooking. */
+  large?: boolean;
   /** Grey-green instead of mint, where the screen already has plenty of colour. */
   quiet?: boolean;
 }
 
 /** A quieter action than the PrimaryButton (DESIGN.md: tonal). */
-export function SecondaryButton({ label, onPress, disabled, quiet }: Props) {
+export function SecondaryButton({ label, onPress, disabled, quiet, large }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   return (
@@ -21,9 +23,9 @@ export function SecondaryButton({ label, onPress, disabled, quiet }: Props) {
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       android_ripple={{ color: theme.colors.primary }}
-      style={[styles.button, quiet && styles.quiet, disabled && styles.disabled]}
+      style={[styles.button, large && styles.large, quiet && styles.quiet, disabled && styles.disabled]}
     >
-      <Text style={[styles.label, quiet && styles.labelQuiet, disabled && styles.labelDisabled]}>{label}</Text>
+      <Text style={[styles.label, large && styles.labelLarge, quiet && styles.labelQuiet, disabled && styles.labelDisabled]}>{label}</Text>
     </Pressable>
   );
 }
@@ -40,9 +42,11 @@ function makeStyles({ colors, typography, spacing, radius, touchTarget }: Theme)
       overflow: 'hidden',
     },
     quiet: { backgroundColor: colors.surfaceVariant },
+    large: { minHeight: touchTarget + spacing.lg },
     disabled: { backgroundColor: colors.surfaceVariant },
     label: { ...typography.label, color: colors.onPrimaryContainer },
     labelQuiet: { color: colors.primary },
+    labelLarge: { ...typography.titleSmall },
     labelDisabled: { color: colors.onSurfaceMuted },
   });
 }

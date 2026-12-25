@@ -40,6 +40,26 @@ export const WeightBody = z.object({
   weight_kg: z.number().min(30).max(300),
 });
 
+/** As generate-meals: a recipe feeds at most 12. */
+const MAX_PORTIONS = 12;
+
+export const BatchBody = z.object({
+  recipe_id: z.number().int().positive(),
+  /** The day it is cooked: the user's own today. */
+  cooked_on: isoDate,
+  portions: z
+    .array(z.object({
+      eat_on: isoDate,
+      slot: z.enum(["breakfast", "lunch", "dinner", "snack"]),
+      position: z.number().int().min(1).max(9).default(1),
+    }))
+    .min(1)
+    .max(MAX_PORTIONS),
+}).refine((b) => b.portions.every((p) => p.eat_on >= b.cooked_on), {
+  message: "a portion can't be eaten before it is cooked",
+  path: ["portions"],
+});
+
 export const SettingsBody = z.object({
   units: units.optional(),
   meals_per_day: z.number().int().min(1).max(3).optional(),

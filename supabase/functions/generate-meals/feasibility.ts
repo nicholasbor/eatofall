@@ -9,7 +9,7 @@
 // to be generous: a day it refuses is truly impossible.
 
 import { ZERO } from "./nutrition.ts";
-import { exclusionReason } from "./pantry.ts";
+import { exclusionReason } from "../_shared/exclusion.ts";
 import { foodKind, portionLimits } from "./portions.ts";
 import type { Food, Ingredient, Macros, Preferences } from "./types.ts";
 

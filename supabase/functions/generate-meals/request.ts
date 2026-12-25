@@ -26,6 +26,8 @@ export const GenerateMealsBody = z.object({
   plan_date: z.iso.date(),
   source: Source.default("pantry"),
   ideas: Ideas.default(""),
+  /** Ask for meals that store and reheat well. */
+  batch_friendly: z.boolean().default(false),
   /** Replace only this meal of the day's plan, and keep the others as they are. */
   swap: z.object({
     plan_id: z.number().int().positive(),

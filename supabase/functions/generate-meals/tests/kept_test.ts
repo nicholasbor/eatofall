@@ -1,7 +1,7 @@
 // Tests for swapping one meal: the other meals stay, and the day stays within ±5%.
 
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { keptExclusion, type KeptMeal, keptTotal, openSlots, splitForSwap } from "../kept.ts";
+import { fromBatches, keptExclusion, type KeptMeal, keptTotal, openSlots, splitForSwap } from "../kept.ts";
 import { generatePlan, type PlanDeps, type PlanInput } from "../plan.ts";
 import type { AiMeal } from "../recipeSchema.ts";
 import { fakeMatch, FOODS, NO_PREFS } from "./fixtures.ts";
@@ -142,7 +142,71 @@ Deno.test("a kept meal with a food the user now leaves out is found", () => {
   const foods = new Map([[10, FOODS["milk"]]]);
   assertEquals(keptExclusion([LUNCH], foods, NO_PREFS), null);
   assertEquals(keptExclusion([LUNCH], foods, { ...NO_PREFS, exclude_group: ["lactose"] }), {
-    meal: "Kept lunch",
+    meal: LUNCH,
     reason: "contains lactose",
   });
+});
+
+// --- Batch cooking ------------------------------------------------------------
+
+const { only: _only, ...WHOLE_DAY } = DINNER_SWAP;
+const CHILLI = { ...LUNCH, name: "Chilli", batch_id: 4 };
+
+Deno.test("a day is planned around its batch portions, which don't change", async () => {
+  const deps = ai([
+    { ...CHICKEN, slot: "breakfast", name: "Chicken and rice breakfast" },
+    CHICKEN,
+    { ...CHICKEN, slot: "snack", name: "Chicken and rice snack" },
+  ]);
+  const r = await generatePlan({ ...WHOLE_DAY, kept: [CHILLI] }, deps);
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(deps.prompts[0].includes('slot "lunch"'), false);
+  assertEquals(r.meals.map((m) => m.slot), ["breakfast", "dinner", "snack"]);
+  assertEquals(r.totals.kcal, 600 + r.meals.reduce((sum, m) => sum + m.nutrition.kcal, 0));
+  for (const d of Object.values(r.deviation)) assert(Math.abs(d) <= 0.05, JSON.stringify(r.deviation));
+});
+
+Deno.test("a day filled by batch portions needs no AI, but still has to be within 5%", async () => {
+  const one = { ...WHOLE_DAY, meals_per_day: 1, snacks_per_day: 0 };
+  const whole = {
+    ...CHILLI,
+    slot: "dinner" as const,
+    nutrition: { kcal: 1980, protein_g: 148, fat_g: 61, carbs_g: 212 },
+  };
+  const good = await generatePlan({ ...one, kept: [whole] }, ai());
+  assert(good.ok, JSON.stringify(good));
+  assertEquals([good.ai_calls, good.meals.length], [0, 0]);
+
+  const small = { ...whole, nutrition: LUNCH.nutrition };
+  const bad = await generatePlan({ ...one, kept: [small] }, ai());
+  assertEquals(!bad.ok && bad.error, "no_room");
+});
+
+Deno.test("batch portions that crowd out the other meals are refused before the AI", async () => {
+  const huge = { ...CHILLI, nutrition: { kcal: 1900, protein_g: 140, fat_g: 58, carbs_g: 200 } };
+  const r = await generatePlan({ ...WHOLE_DAY, kept: [huge] }, ai());
+  assert(!r.ok);
+  assertStringIncludes(r.message, "Today’s batch portions leave no room");
+});
+
+Deno.test("a batch portion can't be swapped, and keeps its batch when another meal is", () => {
+  const plan = { ...PLAN, meals: PLAN.meals.map((m, i) => (i === 0 ? { ...m, batch: { batch_id: 4 } } : m)) };
+  const locked = splitForSwap(plan, { plan_id: 5, slot: "lunch", position: 1 });
+  assertEquals(!locked.ok && locked.error, "locked");
+  const other = splitForSwap(plan, { plan_id: 5, slot: "snack", position: 1 });
+  assertEquals(other.ok && other.kept.map((m) => m.batch_id), [4, undefined]);
+});
+
+Deno.test("batch portions become kept meals", () => {
+  const [meal] = fromBatches([{ slot: "lunch", position: 1, batch_id: 4, recipe: { ...LUNCH, recipe_id: 7 } }]);
+  assertEquals([meal.slot, meal.recipe_id, meal.batch_id, meal.nutrition.kcal], ["lunch", 7, 4, 600]);
+});
+
+Deno.test("asking for batch-friendly meals reaches the AI", async () => {
+  const deps = ai([CHICKEN]);
+  await generatePlan({ ...DINNER_SWAP, batch_friendly: true }, deps);
+  assertStringIncludes(deps.prompts[0], "The user wants to batch cook");
+  const plain = ai([CHICKEN]);
+  await generatePlan(DINNER_SWAP, plain);
+  assertEquals(plain.prompts[0].includes("batch cook"), false);
 });

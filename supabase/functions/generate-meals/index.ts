@@ -13,6 +13,7 @@ import { isUsersToday } from "../_shared/today.ts";
 import {
   failGeneration,
   loadAccount,
+  loadBatchPortions,
   loadFoods,
   loadFoodsById,
   loadPlan,
@@ -23,7 +24,7 @@ import {
   startGeneration,
 } from "./db.ts";
 import { buildInput, type PantryItem } from "./input.ts";
-import { keptExclusion, type KeptMeal, splitForSwap } from "./kept.ts";
+import { fromBatches, keptExclusion, type KeptMeal, splitForSwap } from "./kept.ts";
 import { planDay, prepareDay } from "./plan.ts";
 import { GenerateMealsBody } from "./request.ts";
 
@@ -53,7 +54,7 @@ Deno.serve(
         issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       }, 400);
     }
-    const { plan_date, source, ideas, swap } = parsed.data;
+    const { plan_date, source, ideas, swap, batch_friendly } = parsed.data;
     if (!isUsersToday(plan_date)) {
       return json({ error: "wrong_date", message: "Check the date on your phone, then try again." }, 400);
     }
@@ -75,17 +76,21 @@ Deno.serve(
         const split = splitForSwap(await loadPlan(ctx.supabase, plan_date), swap);
         if (!split.ok) return json({ error: split.error, message: split.message }, 409);
         ({ kept, only } = split);
+      } else {
+        kept = fromBatches(await loadBatchPortions(ctx.supabase, plan_date));
+      }
+      if (kept.length > 0) {
         const ids = kept.flatMap((m) => m.ingredients.map((i) => i.food_id));
-        const left_out = keptExclusion(kept, await loadFoodsById(ctx.supabaseAdmin, ids), input.request.preferences);
-        if (left_out) {
-          const message =
-            `“${left_out.meal}” no longer fits your food preferences (${left_out.reason}). Plan different meals instead.`;
+        const bad = keptExclusion(kept, await loadFoodsById(ctx.supabaseAdmin, ids), input.request.preferences);
+        if (bad) {
+          const next = bad.meal.batch_id ? "Remove that batch in Settings first." : "Plan different meals instead.";
+          const message = `“${bad.meal.name}” no longer fits your food preferences (${bad.reason}). ${next}`;
           return json({ error: "kept_meal_excluded", message }, 422);
         }
       }
       // Ingredients that can't reach the target stop here: no AI call, and no try used up
       prepared = await prepareDay(
-        { ...input.request, kept, only },
+        { ...input.request, kept, only, batch_friendly },
         (names) => matchFoods(ctx.supabaseAdmin, names, pantry),
       );
       if (!prepared.ok) return json(prepared, 422);

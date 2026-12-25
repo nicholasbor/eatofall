@@ -53,6 +53,7 @@ function sourceLines(ingredients: Ingredient[]): string[] {
  * The user message for one AI call.
  * `feedback` lists what was wrong last time, when this is the retry.
  * `ideas` is what the user feels like eating, in their own words.
+ * `batch_friendly` asks for lunches and dinners that store and reheat well.
  * `recent_meals` are the names of meals planned lately, to avoid.
  */
 export function buildUserMessage(
@@ -60,10 +61,11 @@ export function buildUserMessage(
   ingredients: Ingredient[],
   prefs: Preferences,
   feedback: string[] = [],
-  { source = "pantry", ideas = "", recent_meals = [] }: {
+  { source = "pantry", ideas = "", recent_meals = [], batch_friendly = false }: {
     source?: Source;
     ideas?: string;
     recent_meals?: string[];
+    batch_friendly?: boolean;
   } = {},
 ): string {
   const lines: string[] = [];
@@ -90,6 +92,15 @@ export function buildUserMessage(
 
   // JSON.stringify puts the user's words in quotes, so they can't be mistaken for the lines around them
   if (ideas !== "") lines.push("", `The user feels like eating: ${JSON.stringify(ideas)}`);
+
+  if (batch_friendly) {
+    lines.push(
+      "",
+      "The user wants to batch cook: for lunch and dinner, write dishes that keep in the fridge or freezer and reheat " +
+        "well, such as curries, stews, soups, casseroles and bakes. Avoid salads, fried food and anything best eaten " +
+        "fresh. End the steps with how to cool, store and reheat it.",
+    );
+  }
 
   if (recent_meals.length > 0) {
     lines.push(

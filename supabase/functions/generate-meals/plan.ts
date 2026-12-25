@@ -39,11 +39,12 @@ export const MAX_AI_CALLS = 3;
  * min_kcal optional", so tests can build one easily. `recent_meals` are the
  * names of meals planned lately, for the AI to avoid. `kept` meals stay as
  * they are, and `only` is the one slot to fill when a meal is swapped.
+ * `batch_friendly` asks for meals that store and reheat well.
  */
 export type PlanInput =
   & Omit<GenerateMealsRequest, "preferences" | "source" | "ideas" | "min_kcal">
   & { preferences: Preferences; source?: Source; ideas?: string; min_kcal?: number; recent_meals?: string[] }
-  & { kept?: KeptMeal[]; only?: { slot: Slot; position: number } };
+  & { kept?: KeptMeal[]; only?: { slot: Slot; position: number }; batch_friendly?: boolean };
 
 /** A meal smaller than this isn't worth cooking. */
 const MIN_SLOT_KCAL = 50;
@@ -133,14 +134,23 @@ export async function prepareDay(req: PlanInput, matchFoods: PlanDeps["matchFood
 
   const kept = req.kept ?? [];
   const slots = targetsFor(req);
+  const ctx = { req, offer, ingredients, flags };
+  if (slots.length === 0) {
+    // Batch portions fill the whole day, so there is nothing left to adjust
+    return accepted(fitDay([], ctx)) ? { ok: true, ctx } : stop(
+      "no_room",
+      "Batch portions fill every meal today, but together they miss your targets. " +
+        "Remove a batch in Settings, or add a meal or snack to your day.",
+    );
+  }
   const noRoom = slots.some((t) => t.kcal < MIN_SLOT_KCAL);
   const feasible = checkFeasible(ingredients, req.target, slots.length, prefs, keptTotal(kept));
   if (kept.length > 0 && (noRoom || (!feasible.ok && feasible.add === null))) {
     return stop(
       "no_room",
-      `Today’s other meals leave no room for a different ${
-        slots[0].slot
-      } within your targets. Plan different meals instead.`,
+      req.only
+        ? `Today’s other meals leave no room for a different ${req.only.slot} within your targets. Plan different meals instead.`
+        : "Today’s batch portions leave no room for your other meals within your targets. Remove a batch in Settings.",
     );
   }
   if (!feasible.ok) {
@@ -151,7 +161,7 @@ export async function prepareDay(req: PlanInput, matchFoods: PlanDeps["matchFood
         : `Your pantry can’t reach today’s targets, however the meals are put together. Add ${feasible.add}.`,
     );
   }
-  return { ok: true, ctx: { req, offer, ingredients, flags } };
+  return { ok: true, ctx };
 }
 
 /** `saved` holds the user's liked and saved recipes that may be used today. */
@@ -181,8 +191,9 @@ export async function planDay(
   const mealsFor = (t: SlotTarget) => pool.get(slotKey(t))!;
 
   // Fill what we can from saved recipes; the AI writes only the rest. When the
-  // user says what they feel like eating, saved recipes would ignore that.
-  const reused = req.ideas ? [] : pickReused(targets, saved, offer, prefs);
+  // user says what they feel like eating, or wants meals to batch cook, saved
+  // recipes would ignore that.
+  const reused = req.ideas || req.batch_friendly ? [] : pickReused(targets, saved, offer, prefs);
   for (const meal of reused) mealsFor(meal.target).push(meal);
 
   // What to ask for next, with the guide for each slot and what went wrong last time

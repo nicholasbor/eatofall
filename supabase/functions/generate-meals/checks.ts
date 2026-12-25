@@ -4,7 +4,8 @@
 
 import type { AiMeal } from "./recipeSchema.ts";
 import { containsPhrase, containsTerm, normaliseName } from "../_shared/names.ts";
-import { exclusionReason, type Offer } from "./pantry.ts";
+import { exclusionReason } from "../_shared/exclusion.ts";
+import type { Offer } from "./pantry.ts";
 import { stepProblems } from "./steps.ts";
 import type { Food, Preferences, SlotTarget } from "./types.ts";
 

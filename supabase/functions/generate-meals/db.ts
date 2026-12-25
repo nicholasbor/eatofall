@@ -3,7 +3,7 @@
 // .rpc(), which is how a client runs a stored function by name.
 
 import type { SupabaseContext } from "@supabase/server";
-import type { KeptMeal, SavedPlan } from "./kept.ts";
+import type { BatchPortion, KeptMeal, SavedPlan } from "./kept.ts";
 import type { PlanResult } from "./plan.ts";
 import type { Account, PantryItem } from "./input.ts";
 import type { Source } from "./request.ts";
@@ -70,6 +70,11 @@ export function loadReusable(db: SupabaseClient, planDate: string): Promise<Save
 /** The day's current plan, or null. */
 export function loadPlan(db: SupabaseClient, planDate: string): Promise<SavedPlan | null> {
   return call<SavedPlan | null>(db, "get_meal_plan", { p_date: planDate });
+}
+
+/** The batch portions set aside for a day. */
+export function loadBatchPortions(db: SupabaseClient, planDate: string): Promise<BatchPortion[]> {
+  return call<BatchPortion[]>(db, "batch_portions_on", { p_date: planDate });
 }
 
 /** Foods by id. `admin` must be the service-role client. */
@@ -151,7 +156,7 @@ export async function savePlan(
     totals: plan.totals,
     ai_calls: plan.ai_calls,
     meals: [
-      ...kept.map(({ slot, position, recipe_id }) => ({ slot, position, servings: 1, recipe_id })),
+      ...kept.map(({ slot, position, recipe_id, batch_id }) => ({ slot, position, servings: 1, recipe_id, batch_id })),
       ...plan.meals.map((m) => ({
         slot: m.slot,
         position: m.position,

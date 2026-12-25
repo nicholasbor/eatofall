@@ -5,6 +5,7 @@
 import type { AiMeal } from "./recipeSchema.ts";
 import { containsPhrase, containsTerm, normaliseName } from "./names.ts";
 import { exclusionReason, type Offer } from "./pantry.ts";
+import { stepProblems } from "./steps.ts";
 import type { Food, Preferences, SlotTarget } from "./types.ts";
 
 export const MAX_INGREDIENT_GRAMS = 2000;
@@ -72,6 +73,8 @@ export function checkMeal(meal: AiMeal, offer: Offer, prefs: Preferences): MealC
     problems.push("the meal only uses basics like salt and water");
   }
   problems.push(...nameProblems(meal, offer));
+  // With an ingredient missing or rejected, the steps are bound to mention it: one problem is enough
+  if (items.length === meal.ingredients.length) problems.push(...stepProblems(meal.steps, items, prefs));
 
   return problems.length > 0 ? { ok: false, problems } : { ok: true, items };
 }

@@ -8,8 +8,11 @@ import { Text } from 'react-native';
 
 import * as api from '../api';
 import { addDays } from '../logic/target';
+import { longDate } from '../logic/today';
 import { AccountProvider, useAccountState } from '../state/AccountContext';
 import { ACCOUNT, PLAN, PROFILE, RECIPE, renderScreen } from '../testing/renderScreen';
+import { BatchCookScreen } from './BatchCookScreen';
+import { BatchesScreen } from './BatchesScreen';
 import { PantryScreen } from './PantryScreen';
 import { PreferencesScreen } from './PreferencesScreen';
 import { RecipeScreen } from './RecipeScreen';
@@ -29,6 +32,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   mock.getPantry.mockResolvedValue([OATS]);
   mock.getMealPlan.mockResolvedValue(null);
+  mock.getBatches.mockResolvedValue([]);
 });
 
 describe('sign in', () => {
@@ -202,7 +206,7 @@ describe('Today', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Swap lunch' }));
     expect(mock.generateMeals).toHaveBeenCalledWith(
       PLAN.plan_date,
-      { source: 'pantry', ideas: '' },
+      { source: 'pantry', ideas: '', batch_friendly: false },
       { plan_id: 1, slot: 'lunch', position: 1 },
     );
     expect(await screen.findByText('Tuna salad')).toBeTruthy();
@@ -224,7 +228,7 @@ describe('Today', () => {
     mock.generateMeals.mockResolvedValue({ plan_id: 1, flags: [] });
     await renderScreen(<TodayScreen />);
     await fireEvent.press(await screen.findByText('Generate today’s meals'));
-    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'pantry', ideas: '' }, undefined);
+    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'pantry', ideas: '', batch_friendly: false }, undefined);
   });
 
   it('plans with any ingredients and your ideas, even with an empty pantry', async () => {
@@ -234,7 +238,7 @@ describe('Today', () => {
     await fireEvent.press(await screen.findByText('Any ingredients'));
     await fireEvent.changeText(screen.getByLabelText('What do you feel like? (optional)'), ' tacos for dinner ');
     await fireEvent.press(screen.getByText('Generate today’s meals'));
-    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'any', ideas: 'tacos for dinner' }, undefined);
+    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'any', ideas: 'tacos for dinner', batch_friendly: false }, undefined);
   });
 
   it('offers maintenance when the goal weight is reached', async () => {
@@ -467,5 +471,88 @@ describe('Weight log', () => {
     await weighIn('8', 8);
     expect(await screen.findByText('Enter your weight in kg, such as 80.5.')).toBeTruthy();
     expect(mock.logWeight).not.toHaveBeenCalled();
+  });
+});
+
+describe('Batch cooking', () => {
+  const day = (n: number) => addDays(PLAN.plan_date, n);
+  const CURRY = { ...RECIPE, name: 'Chickpea curry', ingredients: [{ ...RECIPE.ingredients[0], name: 'chickpeas', food_name: 'Chickpea' }] };
+  const BATCH: api.Batch = {
+    batch_id: 3,
+    cooked_on: day(-1),
+    recipe: CURRY,
+    portions: [
+      { eat_on: day(0), slot: 'lunch', position: 1 },
+      { eat_on: day(5), slot: 'lunch', position: 1 },
+    ],
+  };
+  const chip = (n: number, slot: string) => ({ name: `${longDate(day(n))}: ${slot}` });
+
+  it('sets portions aside, and says which to freeze', async () => {
+    mock.getRecipe.mockResolvedValue(CURRY);
+    mock.createBatch.mockResolvedValue([BATCH]);
+    await renderScreen(<BatchCookScreen recipeId={7} />);
+    expect(await screen.findByText('Choose at least one meal.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('checkbox', chip(1, 'Lunch')));
+    expect(screen.getByText('1 portion')).toBeTruthy();
+    expect(screen.queryByText(/Freeze/)).toBeNull();
+    await fireEvent.press(screen.getByRole('checkbox', chip(4, 'Dinner')));
+    expect(screen.getByText(`Cooked food keeps for 3 days in the fridge. Freeze this portion on the day you cook: ${longDate(day(4))}, dinner.`)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Save batch'));
+    expect(mock.createBatch).toHaveBeenCalledWith(7, PLAN.plan_date, [
+      { eat_on: day(1), slot: 'lunch' },
+      { eat_on: day(4), slot: 'dinner' },
+    ]);
+    expect(router.replace).toHaveBeenCalledWith('/batches');
+  });
+
+  it('doesn’t offer a meal that already has a portion', async () => {
+    mock.getRecipe.mockResolvedValue(CURRY);
+    mock.getBatches.mockResolvedValue([BATCH]);
+    await renderScreen(<BatchCookScreen recipeId={7} />);
+    expect(await screen.findByRole('checkbox', chip(0, 'Dinner'))).toBeTruthy();
+    expect(screen.queryByRole('checkbox', chip(0, 'Lunch'))).toBeNull();
+    expect(screen.getAllByText('Lunch already has a batch portion.')).toHaveLength(2);
+  });
+
+  it('lists batches, and asks before removing one', async () => {
+    mock.getBatches.mockResolvedValue([BATCH]);
+    mock.deleteBatch.mockResolvedValue(null);
+    await renderScreen(<BatchesScreen />);
+    expect(await screen.findByText('Chickpea curry')).toBeTruthy();
+    expect(screen.getByText(`${longDate(day(5))}, lunch`)).toBeTruthy();
+    expect(screen.getByText('Freeze this one')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove the Chickpea curry batch' }));
+    expect(mock.deleteBatch).not.toHaveBeenCalled();
+    mock.getBatches.mockResolvedValue([]);
+    await fireEvent.press(screen.getByText('Yes, remove it'));
+    expect(mock.deleteBatch).toHaveBeenCalledWith(3);
+    expect(await screen.findByText(/Nothing set aside/)).toBeTruthy();
+  });
+
+  it('shows today’s portions before the day is planned, and locks them after', async () => {
+    mock.getBatches.mockResolvedValue([BATCH]);
+    const first = await renderScreen(<TodayScreen />);
+    expect(await screen.findByText('Batch portions for today')).toBeTruthy();
+    await first.unmount();
+
+    const batch = { batch_id: 3, cooked_on: day(-1) };
+    mock.getMealPlan.mockResolvedValue({
+      ...PLAN,
+      meals: [...PLAN.meals, { slot: 'lunch', position: 1, recipe: CURRY, batch }],
+    });
+    await renderScreen(<TodayScreen />);
+    expect(await screen.findByText(/^Batch portion, cooked/)).toBeTruthy();
+    expect(screen.queryByText('Batch portions for today')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Swap breakfast' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Swap lunch' })).toBeNull();
+  });
+
+  it('asks for batch-friendly recipes', async () => {
+    mock.generateMeals.mockResolvedValue({ plan_id: 1, flags: [] });
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Batch-friendly'));
+    await fireEvent.press(screen.getByText('Generate today’s meals'));
+    expect(mock.generateMeals.mock.calls[0][1].batch_friendly).toBe(true);
   });
 });

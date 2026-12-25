@@ -1,9 +1,11 @@
-// Meals that are already decided when a day is planned. When the user swaps
-// one meal, all the others stay exactly as they are, amounts included: they
-// may already have been eaten. So the new meal has to make up what's left.
+// Meals that are already decided when a day is planned, so the new meals have to
+// make up what's left. There are two kinds:
+// - when the user swaps one meal, all the others stay exactly as they are,
+//   amounts included: they may already have been eaten;
+// - portions from batch cooking, which are locked to their day and slot.
 
 import { addMacros, ZERO } from "./nutrition.ts";
-import { exclusionReason } from "./pantry.ts";
+import { exclusionReason } from "../_shared/exclusion.ts";
 import { guideFor } from "./rewrite.ts";
 import { SLOT_WEIGHTS, slotTargets } from "./slots.ts";
 import type { Food, Macros, Preferences, RecipeIngredient, Slot, SlotTarget } from "./types.ts";
@@ -16,12 +18,24 @@ export interface KeptMeal {
   ingredients: RecipeIngredient[];
   /** Per serving, as saved with the recipe. */
   nutrition: Macros;
+  /** Set when it is a portion of a batch, which locks it. */
+  batch_id?: number;
 }
+
+type KeptRecipe = Omit<KeptMeal, "slot" | "position" | "batch_id">;
 
 /** A day's plan as get_meal_plan() returns it; only what a swap needs. */
 export interface SavedPlan {
   plan_id: number;
-  meals: { slot: Slot; position: number; recipe: Omit<KeptMeal, "slot" | "position"> }[];
+  meals: { slot: Slot; position: number; recipe: KeptRecipe; batch?: { batch_id: number } | null }[];
+}
+
+/** A portion set aside for the day, as batch_portions_on() returns it. */
+export interface BatchPortion {
+  slot: Slot;
+  position: number;
+  batch_id: number;
+  recipe: KeptRecipe;
 }
 
 /** Which meal to swap, from the request body. */
@@ -34,7 +48,7 @@ export interface Swap {
 
 export type SwapResult =
   | { ok: true; kept: KeptMeal[]; only: { slot: Slot; position: number } }
-  | { ok: false; error: "plan_changed"; message: string };
+  | { ok: false; error: "plan_changed" | "locked"; message: string };
 
 /** Splits the day's plan into the meal to replace and the ones that stay. */
 export function splitForSwap(plan: SavedPlan | null, swap: Swap): SwapResult {
@@ -47,16 +61,25 @@ export function splitForSwap(plan: SavedPlan | null, swap: Swap): SwapResult {
       message: "Today’s meals have changed. Pull down to refresh, then swap the meal again.",
     };
   }
-  const kept = plan.meals.filter((m) => !isSwapped(m)).map(({ slot, position, recipe }) => ({
-    slot,
-    position,
-    recipe_id: recipe.recipe_id,
-    name: recipe.name,
-    ingredients: recipe.ingredients,
-    nutrition: recipe.nutrition,
-  }));
+  if (plan.meals.find(isSwapped)?.batch) {
+    return {
+      ok: false,
+      error: "locked",
+      message: "This meal is a batch portion. Remove the batch in Settings, then swap the meal.",
+    };
+  }
+  const kept = plan.meals.filter((m) => !isSwapped(m)).map((m) => keptMeal(m, m.recipe, m.batch?.batch_id));
   return { ok: true, kept, only: { slot: swap.slot, position: swap.position } };
 }
+
+function keptMeal({ slot, position }: { slot: Slot; position: number }, r: KeptRecipe, batch_id?: number): KeptMeal {
+  const { recipe_id, name, ingredients, nutrition } = r;
+  return { slot, position, recipe_id, name, ingredients, nutrition, batch_id };
+}
+
+/** The day's batch portions as meals to plan around. */
+export const fromBatches = (portions: BatchPortion[]): KeptMeal[] =>
+  portions.map((p) => keptMeal(p, p.recipe, p.batch_id));
 
 /** What the kept meals come to. */
 export const keptTotal = (kept: KeptMeal[]): Macros => kept.map((m) => m.nutrition).reduce(addMacros, ZERO);
@@ -124,11 +147,11 @@ export function keptExclusion(
   kept: KeptMeal[],
   foods: Map<number, Food>,
   prefs: Preferences,
-): { meal: string; reason: string } | null {
+): { meal: KeptMeal; reason: string } | null {
   for (const meal of kept) {
     for (const i of meal.ingredients) {
       const reason = exclusionReason(i.name, foods.get(i.food_id) ?? null, prefs);
-      if (reason) return { meal: meal.name, reason };
+      if (reason) return { meal, reason };
     }
   }
   return null;

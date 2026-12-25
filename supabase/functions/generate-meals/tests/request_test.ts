@@ -45,6 +45,7 @@ Deno.test("the body: only the date is needed, so an older app still works", () =
     plan_date: "2026-12-12",
     source: "pantry",
     ideas: "",
+    batch_friendly: false,
   });
 });
 

@@ -4,6 +4,10 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | Batch portions are stored on their own (`batch_portions`), not in a plan; the day's plan is made around them when it is generated | Portions are for days that have no plan yet. Removing a batch leaves plans already made alone |
+| 25 Dec 2026 | A batch is cooked on the day it is saved, for up to 12 portions in the next 7 days, one portion per meal slot | The simplest version that covers cooking on Sunday for the week. The food safety dates need a real cooking day |
+| 25 Dec 2026 | The freezing warning is worked out from the dates and ingredients each time, with no "frozen" switch: more than 3 days after cooking, or 2 for rice and pasta. On the day, the app says to eat the portion only if it was frozen | A switch someone forgets to tap would give a wrong safety message |
+| 25 Dec 2026 | A recipe with a food the user now leaves out can't be batch cooked, and an existing batch with one blocks planning until it is removed | Rule 8: exclusions are blocks, also for meals chosen earlier |
 | 25 Dec 2026 | A weigh-in always saves (`POST /weights`), with no goal check; an unsafe goal then blocks meal planning until it is changed | What someone weighs is a fact. Refusing it would hide that the goal has become unsafe |
 | 25 Dec 2026 | Logging the same weight again counts as a new weigh-in, so the deficit is worked out from that day; saving the profile with an unchanged weight still doesn't | Weighing in is a deliberate measurement; opening the profile isn't |
 | 25 Dec 2026 | Swapping a meal keeps every other meal exactly as it is, amounts included; the new meal alone has to bring the day within ±5% and above the safe minimum | The other meals may already be eaten. If they leave no room, the app says so before calling the AI |

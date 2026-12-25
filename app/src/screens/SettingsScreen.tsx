@@ -57,6 +57,7 @@ export function SettingsScreen() {
       <Card>
         <LinkRow label="Profile and target" hint="Weight, goal, calories and macros" onPress={() => router.push('/profile')} />
         <LinkRow label="Weight log" hint="Weigh in, and see how it’s going" onPress={() => router.push('/weight')} />
+        <LinkRow label="Batches" hint="Portions you’ve set aside" onPress={() => router.push('/batches')} />
         <LinkRow
           label="Food preferences"
           hint="Cuisines, and foods to leave out"

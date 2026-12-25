@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
-import { buildOffer, exclusionReason } from "../pantry.ts";
+import { exclusionReason } from "../../_shared/exclusion.ts";
+import { buildOffer } from "../pantry.ts";
 import { fakeMatch, FOODS, NO_PREFS } from "./fixtures.ts";
 
 Deno.test("exclusionReason: excluded food groups", () => {

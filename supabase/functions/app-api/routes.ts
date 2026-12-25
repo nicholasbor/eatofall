@@ -14,6 +14,9 @@
 //   GET    /foods?barcode=93...     the packaged product with that barcode, as a list of 0 or 1
 //   GET    /foods?exclude=nuts      does a food to leave out match anything? If not, close spellings
 //   GET    /plans/{YYYY-MM-DD}      that day's current plan, or null
+//   GET    /batches?from=2026-12-25  batches with a portion on or after that day
+//   POST   /batches                 batch cook a recipe; refused if it has an excluded food
+//   DELETE /batches/{id}            remove a batch and its portions
 //   GET    /recipes                 liked and saved recipes
 //   GET    /recipes/{id}            one recipe
 //   PUT    /recipes/{id}/marks      set liked and saved
@@ -21,9 +24,19 @@
 import type { z } from "zod";
 import { dailyTarget, type Profile, weighedOn } from "../_shared/logic/profile.ts";
 import { isUsersToday } from "../_shared/today.ts";
+import { exclusionReason, type Exclusions, type TaggedFood } from "../_shared/exclusion.ts";
 import { cleanBarcode } from "./barcode.ts";
 import { checkExclusion } from "./exclusions.ts";
-import { IsoDate, MarkBody, PantryBody, PreferencesBody, ProfileBody, SettingsBody, WeightBody } from "./requests.ts";
+import {
+  BatchBody,
+  IsoDate,
+  MarkBody,
+  PantryBody,
+  PreferencesBody,
+  ProfileBody,
+  SettingsBody,
+  WeightBody,
+} from "./requests.ts";
 
 export interface ApiRequest {
   method: string;
@@ -159,6 +172,15 @@ export async function handle(req: ApiRequest, deps: ApiDeps): Promise<ApiRespons
         return ok(q.length < 2 ? [] : await asBackend("search_foods", { p_query: q, p_limit: 10 }));
       }
 
+      case "GET batches": {
+        const from = IsoDate.safeParse(req.query.get("from"));
+        if (!from.success) return { status: 400, body: { error: "invalid_request" } };
+        return ok(await asUser("get_batches", { p_from: from.data }));
+      }
+
+      case "POST batches":
+        return await withBody(BatchBody, req.body, (batch) => createBatch(batch, deps));
+
       case "GET recipes":
         return ok(await asUser("get_saved_recipes"));
     }
@@ -174,6 +196,8 @@ export async function handle(req: ApiRequest, deps: ApiDeps): Promise<ApiRespons
 
   if (route === "DELETE pantry") return ok(await asUser("remove_pantry_item", { p_pantry_item_id: rowId }));
 
+  if (route === "DELETE batches") return (await asUser("delete_batch", { p_batch_id: rowId })) ? ok(null) : notFound;
+
   if (route === "GET recipes" && action === undefined) {
     const recipe = await asUser("get_recipe", { p_recipe_id: rowId });
     return recipe ? ok(recipe) : notFound;
@@ -187,4 +211,45 @@ export async function handle(req: ApiRequest, deps: ApiDeps): Promise<ApiRespons
   }
 
   return notFound;
+}
+
+/** Saves a batch, unless the recipe has a food the user leaves out (CLAUDE.md rule 8). */
+async function createBatch(
+  { recipe_id, cooked_on, portions }: z.infer<typeof BatchBody>,
+  { asUser, asBackend, now }: ApiDeps,
+): Promise<ApiResponse> {
+  if (!isUsersToday(cooked_on, now)) {
+    return { status: 400, body: { error: "wrong_date", message: "Check the date on your phone." } };
+  }
+  const recipe = (await asUser("get_recipe", { p_recipe_id: recipe_id })) as
+    | { ingredients: { name: string; food_id: number }[] }
+    | null;
+  if (!recipe) return notFound;
+
+  // The recipe may be older than the user's latest food preferences
+  const { preferences } = (await asUser("get_account")) as { preferences: Exclusions };
+  const foods =
+    (await asBackend("foods_by_id", { p_food_ids: recipe.ingredients.map((i) => i.food_id) })) as (TaggedFood & {
+      food_id: number;
+    })[];
+  for (const { name, food_id } of recipe.ingredients) {
+    const reason = exclusionReason(name, foods.find((f) => f.food_id === food_id) ?? null, preferences);
+    if (reason) {
+      const message = `This recipe no longer fits your food preferences: ${name} (${reason}).`;
+      return { status: 422, body: { error: "excluded", message } };
+    }
+  }
+
+  try {
+    const batchId = await asUser("create_batch", {
+      p_recipe_id: recipe_id,
+      p_cooked_on: cooked_on,
+      p_portions: portions,
+    });
+    return batchId ? ok(await asUser("get_batches", { p_from: cooked_on })) : notFound;
+  } catch (err) {
+    if ((err as { code?: string }).code !== "23505") throw err; // unique_violation: the slot has a portion
+    const message = "One of those meals already has a batch portion. Pick another, or remove the other batch.";
+    return { status: 409, body: { error: "slot_taken", message } };
+  }
 }

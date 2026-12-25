@@ -77,7 +77,21 @@ export interface MealPlan {
   plan_date: IsoDate;
   target: Nutrition;
   totals: Nutrition;
-  meals: { slot: Slot; position: number; recipe: Recipe }[];
+  meals: {
+    slot: Slot;
+    position: number;
+    recipe: Recipe;
+    /** Set when the meal is a portion of a batch, which can't be swapped. */
+    batch?: { batch_id: number; cooked_on: IsoDate } | null;
+  }[];
+}
+
+/** One recipe cooked once, with its portions set aside for chosen days and meals. */
+export interface Batch {
+  batch_id: number;
+  cooked_on: IsoDate;
+  recipe: Recipe;
+  portions: { eat_on: IsoDate; slot: Slot; position: number }[];
 }
 
 /** A pantry item that was left out of a generated day, and why. */
@@ -267,6 +281,8 @@ export interface MealWishes {
   source: MealSource;
   /** What the user feels like eating, in their own words. '' = no wishes. */
   ideas: string;
+  /** Ask for lunches and dinners that store and reheat well. */
+  batch_friendly: boolean;
 }
 
 /** The backend refuses longer ideas (generate-meals/request.ts). */
@@ -285,6 +301,15 @@ export interface MealSwap {
  */
 export const generateMeals = (plan_date: IsoDate, wishes: MealWishes, swap?: MealSwap) =>
   call<{ plan_id: number; flags: Flag[] }>('POST', '/generate-meals', { plan_date, ...wishes, swap }, 150_000);
+
+/** Batches with a portion on or after `from`, soonest first. */
+export const getBatches = (from: IsoDate) => call<Batch[]>('GET', `/app-api/batches?from=${from}`);
+
+/** Saves a batch cooked today. Refused with 'excluded' if a food in it is now left out. */
+export const createBatch = (recipe_id: number, cooked_on: IsoDate, portions: { eat_on: IsoDate; slot: Slot }[]) =>
+  call<Batch[]>('POST', '/app-api/batches', { recipe_id, cooked_on, portions });
+
+export const deleteBatch = (batch_id: number) => call<null>('DELETE', `/app-api/batches/${batch_id}`);
 
 export const getSavedRecipes = () => call<Recipe[]>('GET', '/app-api/recipes');
 

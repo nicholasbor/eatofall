@@ -69,6 +69,7 @@ Seven screens for the MVP. A first-time user goes sign-in → profile → target
 6. **Saved recipes:** liked and saved recipes, ready to reuse.
 7. **Settings:** metric or imperial, meals and snacks per day, custom macro targets, dietary preferences, About / Data sources (required by the FSANZ licence).
 8. **Weight log** (V2, from Settings): today's weigh-in, the new daily target, and past weigh-ins. A weigh-in always saves; if the goal is no longer safe at the new weight, meals can't be planned until the goal is changed.
+9. **Batch cook and Batches** (V2): Batch cook opens from a recipe and assigns its portions to meals in the next 7 days, with the food safety warnings. Batches (from Settings) lists them and removes them.
 
 ## Dietary preferences
 

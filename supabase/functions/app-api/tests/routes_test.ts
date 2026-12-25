@@ -43,6 +43,7 @@ Deno.test("each route runs its own database function", async () => {
       p_weight_kg: 79.4,
       p_today: "2026-12-22",
     }],
+    ["GET /batches?from=2026-12-22", null, "get_batches", { p_from: "2026-12-22" }],
     ["GET /recipes", null, "get_saved_recipes", undefined],
     ["GET /recipes/7", null, "get_recipe", { p_recipe_id: 7 }],
     ["PUT /recipes/7/marks", { liked: true, saved: false }, "mark_recipe", {
@@ -149,4 +150,56 @@ Deno.test("a weigh-in is saved even when it makes the goal unsafe, but not with 
     assertEquals((await handle(request("POST /weights", bad), deps)).status, 400);
   }
   assertEquals(deps.calls.length, 1);
+});
+
+const BATCH = { recipe_id: 7, cooked_on: "2026-12-22", portions: [{ eat_on: "2026-12-23", slot: "lunch" }] };
+const MILK = { food_id: 10, food_name: "Milk", food_groups: ["lactose"], packaged: false, ingredients_text: null };
+const batchDeps = (exclude_group: string[], create_batch: unknown = 3) =>
+  fakeDeps({
+    get_recipe: { ingredients: [{ name: "milk", food_id: 10 }] },
+    get_account: { preferences: { exclude_food: [], exclude_group } },
+    foods_by_id: [MILK],
+    create_batch,
+    get_batches: [{ batch_id: 3 }],
+  });
+
+Deno.test("batch cooking a recipe saves its portions", async () => {
+  const deps = batchDeps([]);
+  const r = await handle(request("POST /batches", BATCH), deps);
+  assertEquals(r, { status: 200, body: [{ batch_id: 3 }] });
+  assertEquals(deps.calls.find((c) => c.name === "create_batch")?.args, {
+    p_recipe_id: 7,
+    p_cooked_on: "2026-12-22",
+    p_portions: [{ eat_on: "2026-12-23", slot: "lunch", position: 1 }],
+  });
+});
+
+Deno.test("a recipe with a food the user now leaves out can't be batch cooked", async () => {
+  const deps = batchDeps(["lactose"]);
+  const r = await handle(request("POST /batches", BATCH), deps);
+  assertEquals(r.status, 422);
+  assertEquals(r.body, {
+    error: "excluded",
+    message: "This recipe no longer fits your food preferences: milk (contains lactose).",
+  });
+  assertEquals(deps.calls.some((c) => c.name === "create_batch"), false);
+});
+
+Deno.test("a slot that already has a portion gives a clear answer", async () => {
+  const taken = Object.assign(new Error("duplicate key"), { code: "23505" });
+  const r = await handle(request("POST /batches", BATCH), batchDeps([], taken));
+  assertEquals([r.status, (r.body as { error: string }).error], [409, "slot_taken"]);
+});
+
+Deno.test("impossible batches are refused, and only your own can be deleted", async () => {
+  const bad = [
+    { ...BATCH, portions: [] },
+    { ...BATCH, portions: [{ eat_on: "2026-12-21", slot: "lunch" }] },
+    { ...BATCH, cooked_on: "2026-12-10" },
+    { ...BATCH, portions: Array(13).fill(BATCH.portions[0]) },
+  ];
+  for (const b of bad) assertEquals((await handle(request("POST /batches", b), batchDeps([]))).status, 400);
+  assertEquals((await handle(request("GET /batches"), batchDeps([]))).status, 400);
+  assertEquals((await handle(request("DELETE /batches/3"), fakeDeps({ delete_batch: true }))).status, 200);
+  assertEquals((await handle(request("DELETE /batches/3"), fakeDeps({ delete_batch: false }))).status, 404);
 });

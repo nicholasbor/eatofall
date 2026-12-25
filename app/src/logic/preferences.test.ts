@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from '@jest/globals';
 
 import type { Preferences } from '../api';
-import { addExcludedFood, groupNamed, toggleCuisine } from './preferences';
+import { addExcludedFood, FOOD_GROUPS, groupNamed, toggleCuisine } from './preferences';
 
 const EMPTY: Preferences = { cuisine_like: [], cuisine_dislike: [], exclude_food: [], exclude_group: [] };
 
@@ -26,5 +29,16 @@ describe('preferences', () => {
     expect(groupNamed('meat')?.value).toBe('meat');
     expect(groupNamed('peanuts')?.value).toBe('peanut');
     expect(groupNamed('mushroom')).toBeNull();
+  });
+
+  // A group missing from one list would make an exclusion fail to save, or not be offered
+  it('offers the same food groups as the backend and the database', () => {
+    const read = (file: string) => readFileSync(join(__dirname, '../../../supabase', file), 'utf8');
+    const backend = read('functions/_shared/foodGroups.ts').match(/"(\w+)"/g)?.map((tag) => tag.replaceAll('"', ''));
+    const insert = /insert into public\.food_group_tags[\s\S]*?;\s*\n\n/.exec(read('migrations/20261211100100_food_groups.sql'));
+    const database = [...(insert?.[0] ?? '').matchAll(/^ {2}\('(\w+)'/gm)].map((match) => match[1]);
+    const offered = FOOD_GROUPS.map((group) => group.value).sort();
+    expect(backend?.sort()).toEqual(offered);
+    expect(database.sort()).toEqual(offered);
   });
 });

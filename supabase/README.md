@@ -142,6 +142,12 @@ In the SQL editor, run `migrations/20261225110000_weight_log.sql`, then deploy `
 
 In the SQL editor, run `migrations/20261225120000_batch_cooking.sql` (after `20261225100000_swap_meal.sql`), then `tests/batch_cooking_tests.sql`: it should say **All batch cooking tests passed**. Then deploy both functions.
 
+## Tests on GitHub
+
+Every pull request runs the app, backend and SQL tests (`.github/workflows/tests.yml`). The SQL part is `tests/run.sh`: it builds a new database from the migrations and seed files, runs every file in `tests/`, and removes it again. It needs a Postgres on the same computer and refuses to run against any other. A new migration or test file is picked up by itself; add a new seed file to the list in `run.sh`.
+
+`tests/local_supabase.sql` stands in for the parts of Supabase a plain Postgres doesn't have. Never run it in the Supabase SQL editor.
+
 ### The shared calculator
 
 The calorie calculator in `app/src/logic` is copied to `functions/_shared/logic`, so the backend blocks unsafe targets with exactly the same code. After changing `energy.ts`, `macros.ts`, `profile.ts`, `target.ts` or `units.ts`, run `node scripts/sync-shared-logic/sync.mjs` and deploy again. A unit test in the app fails if the copies differ.

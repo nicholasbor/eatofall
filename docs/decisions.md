@@ -4,6 +4,7 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | GitHub Actions runs the app, backend and SQL tests on every pull request, with a throwaway Postgres 17 and no secrets | Mistakes show up before a merge. It can't reach live Supabase or the paid Claude API |
 | 25 Dec 2026 | A cooking timer stores the moment it ends, on the phone, and Android's own alarm service (`expo-notifications`) rings at that moment | A countdown stops when Android puts the app to sleep. An end time is right after a lock, a restart or a closed app |
 | 25 Dec 2026 | The app has Android's "exact alarm" permissions and uses the alarm volume | Without them Samsung phones may ring minutes late to save battery, and a silent phone would burn dinner. If notifications are refused, the app can only play the sound at ring volume while it's open; more would need another package. Google Play limits these permissions to clock-like apps, so check this if the app is ever published there |
 | 25 Dec 2026 | The app reads times from the step text with fixed rules, and ignores storage times, ages and "every 2 minutes" | The steps are plain text. A rule that misses an odd wording only costs a button; the AI prompt stays as it is |

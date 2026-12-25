@@ -18,6 +18,7 @@ import { SecondaryButton } from '../components/SecondaryButton';
 import { TextField } from '../components/TextField';
 import { dailyTarget } from '../logic/profile';
 import { capitalise, slotLabel } from '../logic/recipes';
+import { findSavedPlan, PLANNING_TIME_MS } from '../logic/savedPlan';
 import { formatKcal } from '../logic/targetMessages';
 import { longDate } from '../logic/today';
 import { messageFrom, useAccount } from '../state/AccountContext';
@@ -41,6 +42,8 @@ export function TodayScreen() {
   const [flags, setFlags] = useState<Flag[]>([]);
   const [error, setError] = useState<{ message: string; pantryShort: boolean } | null>(null);
   const [generating, setGenerating] = useState(false);
+  // The connection dropped while planning, and we're looking for the saved plan
+  const [checking, setChecking] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [source, setSource] = useState<MealSource>('pantry');
   const [ideas, setIdeas] = useState('');
@@ -70,6 +73,7 @@ export function TodayScreen() {
   }
 
   async function onGenerate() {
+    const started = Date.now();
     setGenerating(true);
     setError(null);
     setFlags([]);
@@ -79,11 +83,33 @@ export function TodayScreen() {
       setPlan(await api.getMealPlan(today));
     } catch (e) {
       const problem = e instanceof api.ApiError ? e : null;
+      if (problem?.code === 'network') {
+        await onDropped(started);
+        return;
+      }
       setFlags(problem?.flags ?? []);
       // The pantry can't reach the target: the message says what to add
       setError({ message: messageFrom(e), pantryShort: problem?.code === 'pantry_short' && source === 'pantry' });
     } finally {
       setGenerating(false);
+    }
+  }
+
+  /** The backend may have finished without us, so look before calling it a failure. */
+  async function onDropped(started: number) {
+    setChecking(true);
+    const check = await findSavedPlan(() => api.getMealPlan(today), {
+      previousId: plan?.plan_id ?? null,
+      until: started + PLANNING_TIME_MS,
+    });
+    setChecking(false);
+    if (check.status === 'saved') setPlan(check.plan);
+    else {
+      const message =
+        check.status === 'unknown'
+          ? 'You’re offline, so we can’t tell if your meals were planned. When you’re back online, pull down to refresh before planning again.'
+          : 'The connection dropped before your meals were ready. Please try again.';
+      setError({ message, pantryShort: false });
     }
   }
 
@@ -155,7 +181,11 @@ export function TodayScreen() {
       {generating ? (
         <View style={styles.working} accessibilityLiveRegion="polite">
           <ActivityIndicator color={theme.colors.primary} />
-          <Text style={styles.workingText}>Planning your meals. This can take up to a minute.</Text>
+          <Text style={styles.workingText}>
+            {checking
+              ? 'The connection dropped. Checking if your meals were saved.'
+              : 'Planning your meals. This can take up to a minute.'}
+          </Text>
         </View>
       ) : plan === undefined ? (
         error ? (

@@ -138,6 +138,18 @@ describe('Today', () => {
     expect(screen.queryByText('Generate today’s meals')).toBeNull();
   });
 
+  it('shows the meals when the connection dropped but the plan was saved', async () => {
+    mock.generateMeals.mockImplementation(async () => {
+      mock.getMealPlan.mockResolvedValue(PLAN);
+      throw new api.ApiError('network', 'Can’t reach EATOFALL.');
+    });
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Generate today’s meals'));
+    expect(await screen.findByText('Banana porridge')).toBeTruthy();
+    expect(screen.queryByText('Can’t reach EATOFALL.')).toBeNull();
+    expect(mock.generateMeals).toHaveBeenCalledTimes(1);
+  });
+
   it('plans from the pantry unless told otherwise', async () => {
     mock.generateMeals.mockResolvedValue({ plan_id: 1, flags: [] });
     await renderScreen(<TodayScreen />);

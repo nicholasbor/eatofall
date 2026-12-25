@@ -42,6 +42,7 @@ Read the relevant doc before working on an area:
 
 - **UI styling:** take every colour, font, size, radius and spacing value from `app/src/theme` (`useTheme()`); never hard-code them in screens. Light and dark mode are both required.
 - **Design skill:** Impeccable is installed in `.claude/skills/impeccable` with no hooks. Run it only when Nick asks (`/impeccable shape|critique|polish …`). Telemetry is off in `.impeccable/config.json`.
+- **Other design and writing skills:** use `/ui-ux-pro-max` automatically on every change to an app screen or component, to check ease of use and accessibility. Use `/design-taste-frontend` (Taste Skill) automatically for web pages only, not the app. Impeccable and unslop still run only when Nick asks. They may suggest changes to the approved look but never apply them without Nick's OK. `/humanizer` makes app text sound natural. Each has an "EATOFALL rules" section at the top of its `SKILL.md`; keep it when updating the skill.
 - TypeScript strict mode in both the app and the Edge Functions
 - Units in names: `weight_kg`, `height_cm`, `kcal_per_100g`
 - Calorie target accuracy: ±5% for calories and ±5% for each macro, both hard (macros aim for about 1%)

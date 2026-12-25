@@ -20,7 +20,7 @@ The app never touches the database directly: every call goes through `api.ts` to
 | Layer | Now | Later |
 | --- | --- | --- |
 | App | Expo + TypeScript, Expo Router for navigation | Same |
-| Local storage | AsyncStorage (sign-in, account cache for an offline target, today's meals for reading offline, ticked ingredients and the cooking step, theme) | Same |
+| Local storage | AsyncStorage (sign-in, account cache for an offline target, today's meals for reading offline, ticked ingredients and the cooking step, timers, theme) | Same |
 | Backend logic | Supabase Edge Functions (TypeScript) | FastAPI (Python) |
 | Database | Supabase Postgres | Postgres in Docker on Lightsail |
 | Auth | Supabase Auth | FastAPI auth (JWT) |

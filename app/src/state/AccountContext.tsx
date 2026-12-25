@@ -11,6 +11,7 @@ import type { Account } from '../api';
 import { cacheAccount, clearCachedAccount, loadCachedAccount } from '../storage/accountStorage';
 import { clearCooking } from '../storage/cookingStorage';
 import { clearCachedPlan } from '../storage/planStorage';
+import { clearTimers } from './timerAlarms';
 
 export type AccountState =
   | { status: 'loading' }

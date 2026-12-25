@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Alert,
   BackHandler,
   Pressable,
   ScrollView,
@@ -22,10 +23,16 @@ import { Notice } from '../components/Notice';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { Screen } from '../components/Screen';
 import { SecondaryButton } from '../components/SecondaryButton';
-import type { Cooking } from '../logic/cooking';
+import { StepTimers } from '../components/StepTimers';
+import { TimerTray } from '../components/TimerTray';
+import { NOT_STARTED, type Cooking } from '../logic/cooking';
 import { capitalise, formatGrams, gramsForServings } from '../logic/recipes';
 import { ingredientsByStep } from '../logic/stepIngredients';
+import type { Timer } from '../logic/timers';
+import { useAccount } from '../state/AccountContext';
+import { useTimers } from '../state/TimersContext';
 import { useCooking } from '../state/useCooking';
+import { loadCooking, saveCooking } from '../storage/cookingStorage';
 import { useTheme, type Theme } from '../theme';
 
 /** Finish sits where Next was. A tap this soon after Next is a double tap, not a wish to finish. */
@@ -33,7 +40,47 @@ const DOUBLE_TAP_MS = 700;
 
 export function CookScreen({ recipeId }: { recipeId: number }) {
   const theme = useTheme();
+  const { userId } = useAccount();
   const { cooking, change, forget } = useCooking(recipeId);
+  const { timers, stopRecipe } = useTimers();
+
+  function finish() {
+    forget();
+    router.dismissAll(); // back to the tab you came from
+  }
+
+  function askThenFinish() {
+    const running = timers.filter((timer) => timer.recipe.recipe_id === recipeId).length;
+    if (running === 0) return finish();
+    Alert.alert(
+      running === 1 ? 'Keep the timer running?' : 'Keep the timers running?',
+      running === 1 ? '1 timer for this recipe hasn’t ended yet.' : `${running} timers for this recipe haven’t ended yet.`,
+      [
+        { text: 'Go back', style: 'cancel' },
+        {
+          text: running === 1 ? 'Stop it' : 'Stop them',
+          onPress: () => {
+            stopRecipe(recipeId);
+            finish();
+          },
+        },
+        { text: running === 1 ? 'Keep it' : 'Keep them', onPress: finish },
+      ],
+      { cancelable: true },
+    );
+  }
+
+  /** Goes to a timer's step, which may be in another recipe, or one you've finished. */
+  async function openTimer(timer: Timer) {
+    const { recipe, servings, step } = timer;
+    if (recipe.recipe_id === recipeId) {
+      change((now) => ({ ...now, session: now.session && { ...now.session, step } }));
+      return;
+    }
+    const there = await loadCooking(userId, recipe.recipe_id).catch(() => NOT_STARTED);
+    await saveCooking(userId, recipe.recipe_id, { ...there, session: { recipe, servings, ...there.session, step } });
+    router.push({ pathname: '/cook/[id]', params: { id: String(recipe.recipe_id) } });
+  }
 
   if (!cooking) {
     return (
@@ -58,10 +105,8 @@ export function CookScreen({ recipeId }: { recipeId: number }) {
     <Steps
       session={cooking.session}
       onStep={(step) => change((now) => ({ ...now, session: now.session && { ...now.session, step } }))}
-      onFinish={() => {
-        forget();
-        router.dismissAll(); // back to the tab you came from
-      }}
+      onFinish={askThenFinish}
+      onTimer={openTimer}
     />
   );
 }
@@ -70,9 +115,10 @@ interface StepsProps {
   session: NonNullable<Cooking['session']>;
   onStep: (step: number) => void;
   onFinish: () => void;
+  onTimer: (timer: Timer) => void;
 }
 
-function Steps({ session: { recipe, servings, step: savedStep }, onStep, onFinish }: StepsProps) {
+function Steps({ session: { recipe, servings, step: savedStep }, onStep, onFinish, onTimer }: StepsProps) {
   useKeepAwake(); // the phone doesn't dim or lock while this screen is open
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -140,6 +186,14 @@ function Steps({ session: { recipe, servings, step: savedStep }, onStep, onFinis
         </View>
       </View>
 
+      <TimerTray
+        recipeId={recipe.recipe_id}
+        onOpen={(timer) => {
+          setShowAll(false);
+          onTimer(timer);
+        }}
+      />
+
       <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={styles.content}>
         <Text style={styles.recipeName}>{recipe.name}</Text>
         {showAll ? (
@@ -168,6 +222,13 @@ function Steps({ session: { recipe, servings, step: savedStep }, onStep, onFinis
             <Text style={styles.instruction} accessibilityLiveRegion="polite">
               {recipe.steps[step]}
             </Text>
+            <StepTimers
+              key={step}
+              recipe={recipe}
+              servings={servings}
+              step={step}
+              ingredient={byStep[step][0]?.ingredient.name ?? null}
+            />
             {byStep[step].length > 0 ? (
               <View style={styles.panel}>
                 <Text style={styles.panelTitle} accessibilityRole="header">

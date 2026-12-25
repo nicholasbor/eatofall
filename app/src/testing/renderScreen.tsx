@@ -3,10 +3,15 @@ import { jest } from '@jest/globals';
 import type { ReactElement } from 'react';
 
 import * as api from '../api';
-import type { Account, MealPlan, Recipe } from '../api';
+import { TimesUp } from '../components/TimesUp';
+import type { Account, MealPlan } from '../api';
 import type { Profile } from '../logic/profile';
 import { todayIso } from '../logic/today';
 import { AccountProvider, useAccountState } from '../state/AccountContext';
+import { TimersProvider } from '../state/TimersContext';
+import { RECIPE } from './recipe';
+
+export { RECIPE };
 
 export const PROFILE: Profile = {
   units: 'metric',
@@ -28,22 +33,6 @@ export const NEW_ACCOUNT: Account = {
 
 export const ACCOUNT: Account = { ...NEW_ACCOUNT, profile: PROFILE };
 
-export const RECIPE: Recipe = {
-  recipe_id: 7,
-  name: 'Banana porridge',
-  cuisine: 'Australian',
-  servings: 1,
-  ingredients: [
-    { name: 'rolled oats', food_id: 1, food_name: 'Oats, rolled, uncooked', grams: 80 },
-    { name: 'banana', food_id: 3, food_name: 'Banana, raw', grams: 100 },
-  ],
-  steps: ['Simmer the oats', 'Top with banana'],
-  prep_minutes: 10,
-  nutrition: { kcal: 520, protein_g: 15, fat_g: 9, carbs_g: 80 },
-  liked: false,
-  saved: false,
-};
-
 export const PLAN: MealPlan = {
   plan_id: 1,
   plan_date: todayIso(),
@@ -61,7 +50,10 @@ export async function renderScreen(ui: ReactElement, account: Account = ACCOUNT)
   jest.mocked(api.getAccount).mockResolvedValue(account);
   await render(
     <AccountProvider>
-      <WhenReady>{ui}</WhenReady>
+      <TimersProvider>
+        <WhenReady>{ui}</WhenReady>
+        <TimesUp />
+      </TimersProvider>
     </AccountProvider>,
   );
   return screen;

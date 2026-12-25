@@ -45,4 +45,6 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [ ] Run that migration, then deploy `generate-meals`
   - [x] Weight log: screen under Settings, `GET` and `POST /weights`, migration `20261225110000_weight_log.sql`; a weigh-in always saves
   - [ ] Run that migration, then deploy `app-api`
+  - [x] Batch cooking: Batch cook on a recipe, Batches under Settings, `/batches` endpoints, days planned around the portions, migration `20261225120000_batch_cooking.sql`
+  - [ ] Run that migration, then deploy both functions
 - [ ] **Later — Migrate backend:** FastAPI + Postgres on a Lightsail server, same endpoints, app points to the new URL

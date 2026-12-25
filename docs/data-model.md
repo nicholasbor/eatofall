@@ -1,6 +1,6 @@
 # Data model (draft)
 
-Seventeen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth), so the schema moves unchanged to the self-built backend. The schema lives as SQL migration files in `supabase/migrations/`.
+Eighteen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth), so the schema moves unchanged to the self-built backend. The schema lives as SQL migration files in `supabase/migrations/`.
 
 | Table | Key columns | Purpose |
 | --- | --- | --- |
@@ -20,7 +20,8 @@ Seventeen Postgres tables. All user data is keyed by `user_id` (from Supabase Au
 | `meal_plans` | plan_id, user_id, generation_id, plan_date, target_kcal/protein/fat/carbs, total_kcal/protein/fat/carbs | One row per generated day; a date can have several, the newest is current (M3) |
 | `meal_plan_entries` | plan_id, slot, position, recipe_id, batch_id, servings, locked | What fills each meal or snack slot; position numbers snacks (M3) |
 | `meal_generations` | generation_id, user_id, started_at, finished_at, status, error, ai_calls | Every call to `/generate-meals`, good or failed; the daily limit counts it. Written only by SECURITY DEFINER functions (M3) |
-| `batch_cooks` | batch_id, user_id, recipe_id, cooked_on, portions, frozen | One batch-cooked recipe and its portions (V2) |
+| `batch_cooks` | batch_id, user_id, recipe_id, cooked_on | One recipe cooked once for several meals (V2) |
+| `batch_portions` | batch_id, user_id, eat_on, slot, position | The day and meal each portion is for; one portion per slot (V2) |
 
 ## Notes
 
@@ -29,5 +30,5 @@ Seventeen Postgres tables. All user data is keyed by `user_id` (from Supabase Au
 - Nutrition reference tables (`foods`, aliases, units, tags, rules) have RLS on with no policies: only the backend's service_role reads them. `match_ingredient(name, limit)` and `refresh_food_tags()` can only be run by service_role.
 - `foods.search_name` and `foods.kcal_per_100g` are generated columns: `normalise_food_name(name)` and kJ ÷ 4.184.
 - M3 functions: `match_ingredients(names[])` (service_role only) returns the best confident food per name in one call; `start_meal_generation(limit)` enforces 10 per rolling 24 hours (raises SQLSTATE `P0429`); `save_meal_plan(generation_id, plan_json)` saves recipes, plan and entries in one transaction as the signed-in user (a meal with a `recipe_id` points at a recipe the user already has, for a swap); `fail_meal_generation()` logs failures.
-- M4 functions (`20261222090000_app_data.sql`), each returning JSON for the app: `get_account()`, `save_profile()`, `save_settings()`, `save_preferences()`, `get_pantry()`, `add_pantry_item()`, `remove_pantry_item()`, `get_meal_plan(date)`, `get_recipe(id)`, `get_saved_recipes()`, `mark_recipe(id, liked, saved)`, `reusable_recipes(date)`; `get_weight_log()` and `log_weight(weight_kg, today)` (`20261225110000_weight_log.sql`): one weigh-in a day, always saved; `recent_meal_names(date)` (`20261225090000_recent_meal_names.sql`): names of the meals planned that day or the 2 days before; and for service_role only, `search_foods(query)` and `foods_by_id(ids)`.
+- M4 functions (`20261222090000_app_data.sql`), each returning JSON for the app: `get_account()`, `save_profile()`, `save_settings()`, `save_preferences()`, `get_pantry()`, `add_pantry_item()`, `remove_pantry_item()`, `get_meal_plan(date)`, `get_recipe(id)`, `get_saved_recipes()`, `mark_recipe(id, liked, saved)`, `reusable_recipes(date)`; `get_weight_log()` and `log_weight(weight_kg, today)` (`20261225110000_weight_log.sql`): one weigh-in a day, always saved; `recent_meal_names(date)` (`20261225090000_recent_meal_names.sql`): names of the meals planned that day or the 2 days before; `get_batches(from)`, `create_batch(recipe_id, cooked_on, portions)`, `delete_batch(id)` and `batch_portions_on(date)` (`20261225120000_batch_cooking.sql`); and for service_role only, `search_foods(query)` and `foods_by_id(ids)`.
 - `recipes.origin_recipe_id` is set on a reused copy of a saved recipe (its amounts are rescaled for the new day) and points at the original, which holds the like and save.

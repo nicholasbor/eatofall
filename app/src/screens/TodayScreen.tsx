@@ -6,7 +6,7 @@ import { Fragment, useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../api';
-import type { Flag, MealPlan, MealSource, Slot } from '../api';
+import type { Batch, Flag, MealPlan, MealSource, Slot } from '../api';
 import { Card } from '../components/Card';
 import { ChipGroup, type ChipOption } from '../components/ChipGroup';
 import { GoalEndCard } from '../components/GoalEndCard';
@@ -17,6 +17,7 @@ import { RecipeRow } from '../components/RecipeRow';
 import { Screen } from '../components/Screen';
 import { SecondaryButton } from '../components/SecondaryButton';
 import { TextField } from '../components/TextField';
+import { portionNote, portionsOn } from '../logic/batch';
 import { goalEnd } from '../logic/goalEnd';
 import { dailyTarget } from '../logic/profile';
 import { capitalise, slotLabel } from '../logic/recipes';
@@ -44,6 +45,11 @@ interface Problem {
 /** Names one meal of the day: "snack 2". */
 const mealKey = (meal: { slot: Slot; position: number }) => `${meal.slot} ${meal.position}`;
 
+const STYLES: ChipOption<'any' | 'batch'>[] = [
+  { value: 'any', label: 'Any' },
+  { value: 'batch', label: 'Batch-friendly' },
+];
+
 export function TodayScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -62,6 +68,8 @@ export function TodayScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [source, setSource] = useState<MealSource>('pantry');
   const [ideas, setIdeas] = useState('');
+  const [style, setStyle] = useState<'any' | 'batch'>('any');
+  const [batches, setBatches] = useState<Batch[]>([]);
 
   /** Shows the day's plan and keeps a copy on the phone. */
   const showPlan = useCallback(
@@ -78,9 +86,14 @@ export function TodayScreen() {
     const cached = await loadCachedPlan(userId, today).catch(() => null);
     if (cached) setPlan((shown) => shown ?? cached);
     try {
-      const [newPlan, pantry] = await Promise.all([api.getMealPlan(today), api.getPantry()]);
+      const [newPlan, pantry, newBatches] = await Promise.all([
+        api.getMealPlan(today),
+        api.getPantry(),
+        api.getBatches(today),
+      ]);
       showPlan(newPlan);
       setPantrySize(pantry.length);
+      setBatches(newBatches);
       setError(null);
     } catch (e) {
       const offline = cached !== null && e instanceof api.ApiError && e.code === 'network';
@@ -114,7 +127,11 @@ export function TodayScreen() {
     setFlags([]);
     try {
       const swap = meal && plan ? { plan_id: plan.plan_id, slot: meal.slot, position: meal.position } : undefined;
-      const result = await api.generateMeals(today, { source, ideas: ideas.trim() }, swap);
+      const result = await api.generateMeals(
+        today,
+        { source, ideas: ideas.trim(), batch_friendly: style === 'batch' },
+        swap,
+      );
       setFlags(result.flags);
       showPlan(await api.getMealPlan(today));
     } catch (e) {
@@ -156,6 +173,11 @@ export function TodayScreen() {
   const target = account.profile ? dailyTarget(account.profile, today) : null;
   const end = account.profile ? goalEnd(account.profile, today) : null;
   const plannedFor = plan?.plan_date === today ? plan : null;
+  const portions = portionsOn(batches, today);
+  // Set aside after today's meals were planned, so not part of them yet
+  const waiting = portions.filter(
+    (p) => !plannedFor?.meals.some((m) => m.batch?.batch_id === p.batch.batch_id && m.slot === p.slot),
+  );
   const targetMoved = !!plannedFor && !!target?.ok && Math.abs(plannedFor.target.kcal - target.target_kcal) >= 10;
   const snackCount = plannedFor?.meals.filter((m) => m.slot === 'snack').length ?? 0;
 
@@ -195,7 +217,8 @@ export function TodayScreen() {
               <RecipeRow
                 recipe={meal.recipe}
                 label={slotLabel(meal.slot, meal.position, snackCount)}
-                onSwap={target?.ok ? () => void onGenerate(meal) : undefined}
+                note={meal.batch ? portionNote(meal.recipe, meal.batch.cooked_on, today) : undefined}
+                onSwap={target?.ok && !meal.batch ? () => void onGenerate(meal) : undefined}
                 swapping={planning === mealKey(meal)}
                 swapDisabled={planning !== null}
               />
@@ -211,6 +234,27 @@ export function TodayScreen() {
               These meals were planned for {formatKcal(plannedFor.target.kcal)} kcal, before your target changed.
             </Text>
           ) : null}
+        </View>
+      ) : null}
+
+      {waiting.length > 0 ? (
+        <View style={styles.meals}>
+          <Text style={styles.title} accessibilityRole="header">
+            Batch portions for today
+          </Text>
+          {waiting.map((p) => (
+            <RecipeRow
+              key={`${p.batch.batch_id} ${p.slot}`}
+              recipe={p.batch.recipe}
+              label={capitalise(p.slot)}
+              note={portionNote(p.batch.recipe, p.batch.cooked_on, today)}
+            />
+          ))}
+          <Text style={styles.muted}>
+            {plannedFor
+              ? 'Not in today’s meals yet. Plan different meals to fit the rest of the day around them.'
+              : 'The rest of the day will be planned around them.'}
+          </Text>
         </View>
       ) : null}
 
@@ -262,6 +306,10 @@ export function TodayScreen() {
                 </Text>
               ) : null}
               {plannedFor ? <Text style={styles.muted}>Swapping a meal uses these choices too.</Text> : null}
+              <ChipGroup label="Recipes" options={STYLES} selected={style} onSelect={setStyle} />
+              {style === 'batch' ? (
+                <Text style={styles.muted}>Lunches and dinners that keep and reheat well.</Text>
+              ) : null}
               <TextField
                 label="What do you feel like? (optional)"
                 value={ideas}

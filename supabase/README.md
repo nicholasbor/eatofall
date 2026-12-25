@@ -138,6 +138,10 @@ In the SQL editor, run `migrations/20261225100000_swap_meal.sql`, then deploy `g
 
 In the SQL editor, run `migrations/20261225110000_weight_log.sql`, then deploy `app-api`. `tests/app_data_tests.sql` covers it.
 
+## Batch cooking
+
+In the SQL editor, run `migrations/20261225120000_batch_cooking.sql` (after `20261225100000_swap_meal.sql`), then `tests/batch_cooking_tests.sql`: it should say **All batch cooking tests passed**. Then deploy both functions.
+
 ### The shared calculator
 
 The calorie calculator in `app/src/logic` is copied to `functions/_shared/logic`, so the backend blocks unsafe targets with exactly the same code. After changing `energy.ts`, `macros.ts`, `profile.ts`, `target.ts` or `units.ts`, run `node scripts/sync-shared-logic/sync.mjs` and deploy again. A unit test in the app fails if the copies differ.

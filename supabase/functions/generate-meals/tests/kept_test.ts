@@ -156,7 +156,13 @@ Deno.test("a day is planned around its batch portions, which don't change", asyn
   const deps = ai([
     { ...CHICKEN, slot: "breakfast", name: "Chicken and rice breakfast" },
     CHICKEN,
-    { ...CHICKEN, slot: "snack", name: "Chicken and rice snack" },
+    {
+      ...CHICKEN,
+      slot: "snack",
+      name: "Almonds and rice",
+      ingredients: [{ name: "almonds", grams: 20 }, { name: "brown rice", grams: 30 }],
+      steps: ["Cook the rice", "Top with the almonds"],
+    },
   ]);
   const r = await generatePlan({ ...WHOLE_DAY, kept: [CHILLI] }, deps);
   assert(r.ok, JSON.stringify(r));

@@ -1,6 +1,7 @@
 // Meal detail (docs/product-spec.md, screen 5): ingredients for the servings
-// you choose, steps, nutrition per serving, like and save.
+// you choose, steps, nutrition per serving, like, save and batch cook.
 
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -11,18 +12,24 @@ import { IconButton } from '../components/IconButton';
 import { MacroRow } from '../components/MacroRow';
 import { Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
+import { SecondaryButton } from '../components/SecondaryButton';
 import { capitalise, formatGrams, gramsForServings, MAX_SERVINGS } from '../logic/recipes';
 import { formatKcal } from '../logic/targetMessages';
 import { messageFrom, useAccount } from '../state/AccountContext';
 import { loadCachedRecipe } from '../storage/planStorage';
 import { useTheme, type Theme } from '../theme';
 
-export function RecipeScreen({ recipeId }: { recipeId: number }) {
+interface Props {
+  recipeId: number;
+  initialServings?: number;
+}
+
+export function RecipeScreen({ recipeId, initialServings = 1 }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const { userId } = useAccount();
   const [recipe, setRecipe] = useState<Recipe | null>(null);
-  const [servings, setServings] = useState(1);
+  const [servings, setServings] = useState(initialServings);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -134,6 +141,11 @@ export function RecipeScreen({ recipeId }: { recipeId: number }) {
           </View>
         ))}
       </Card>
+
+      <SecondaryButton
+        label="Batch cook"
+        onPress={() => router.push({ pathname: '/batch/[id]', params: { id: String(recipe.recipe_id) } })}
+      />
     </Screen>
   );
 }

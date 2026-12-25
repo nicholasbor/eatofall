@@ -16,6 +16,6 @@ jest.mock('../theme/fonts', () => ({ fontAssets: {} }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 // Screens are tested one at a time, so moving between them is only recorded.
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn() },
+  router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), back: jest.fn() },
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
 }));

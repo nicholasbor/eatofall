@@ -12,6 +12,10 @@ interface Props {
   recipe: Recipe;
   /** e.g. "Breakfast" */
   label?: string;
+  /** A line under the recipe, e.g. "Batch portion, cooked 25/12/2026." */
+  note?: string;
+  /** Opens the recipe with its amounts for this many people (1 if left out). */
+  servings?: number;
   /** Shows a Swap button beside the recipe. */
   onSwap?: () => void;
   /** This meal is being swapped now. */
@@ -20,14 +24,19 @@ interface Props {
 }
 
 /** One recipe in a list. Tapping it opens the full recipe. */
-export function RecipeRow({ recipe, label, onSwap, swapping, swapDisabled }: Props) {
+export function RecipeRow({ recipe, label, note, servings, onSwap, swapping, swapDisabled }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   // Swap sits on top of the row, not inside it, so a screen reader finds both buttons
   return (
     <View style={styles.card}>
       <Pressable
-        onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: String(recipe.recipe_id) } })}
+        onPress={() =>
+          router.push({
+            pathname: '/recipe/[id]',
+            params: { id: String(recipe.recipe_id), ...(servings ? { servings: String(servings) } : {}) },
+          })
+        }
         accessibilityRole="button"
         android_ripple={{ color: theme.colors.primaryContainer }}
         style={styles.row}
@@ -40,6 +49,7 @@ export function RecipeRow({ recipe, label, onSwap, swapping, swapDisabled }: Pro
             {recipe.prep_minutes ? ` · ${recipe.prep_minutes} min` : ''}
           </Text>
           <MacroRow macros={recipe.nutrition} />
+          {note ? <Text style={styles.meta}>{note}</Text> : null}
         </View>
         <Ionicons
           name="chevron-forward"

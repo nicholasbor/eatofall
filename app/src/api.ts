@@ -212,6 +212,19 @@ export const getAccount = () => call<Account>('GET', '/app-api/account');
 export const saveProfile = (profile: Profile, today: IsoDate) =>
   call<Account>('PUT', '/app-api/profile', { profile, today });
 
+/** One weigh-in. */
+export interface WeighIn {
+  logged_on: IsoDate;
+  weight_kg: number;
+}
+
+/** Newest first. */
+export const getWeights = () => call<WeighIn[]>('GET', '/app-api/weights');
+
+/** Always saved, even when the goal is no longer safe at this weight. */
+export const logWeight = (weight_kg: number, today: IsoDate) =>
+  call<{ account: Account; weights: WeighIn[] }>('POST', '/app-api/weights', { weight_kg, today });
+
 export const saveSettings = (settings: Partial<Settings & { units: UnitSystem }>) =>
   call<Account>('PUT', '/app-api/settings', settings);
 

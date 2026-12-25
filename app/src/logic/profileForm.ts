@@ -90,7 +90,8 @@ function parseHeightCm(form: ProfileForm): number | null {
   return feetInchesToCm(feet, inches);
 }
 
-function parseWeightKg(text: string, units: UnitSystem): number | null {
+/** A typed weight in kg, or null if it isn’t a number. */
+export function parseWeightKg(text: string, units: UnitSystem): number | null {
   const value = parseNumber(text);
   if (value === null) return null;
   return units === 'imperial' ? lbToKg(value) : value;

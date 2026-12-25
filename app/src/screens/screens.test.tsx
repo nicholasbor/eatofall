@@ -17,6 +17,7 @@ import { SavedScreen } from './SavedScreen';
 import { SettingsScreen } from './SettingsScreen';
 import { SignInScreen } from './SignInScreen';
 import { TodayScreen } from './TodayScreen';
+import { WeightScreen } from './WeightScreen';
 
 jest.mock('../api');
 const mock = jest.mocked(api);
@@ -419,5 +420,52 @@ describe('Food preferences', () => {
       exclude_group: ['lactose'],
     });
     expect(router.back).toHaveBeenCalled();
+  });
+});
+
+describe('Weight log', () => {
+  const goal = { type: 'lose_fat' as const, goal_weight_kg: 75, goal_date: addDays(PLAN.plan_date, 120) };
+  const LOSING = { ...ACCOUNT, profile: { ...PROFILE, goal, custom_macros: null } };
+  const at = (weight_kg: number) => ({ ...LOSING, profile: { ...LOSING.profile, weight_kg } });
+  const EARLIER = { logged_on: addDays(PLAN.plan_date, -7), weight_kg: 80 };
+
+  async function weighIn(typed: string, weight_kg: number) {
+    mock.getWeights.mockResolvedValue([EARLIER]);
+    mock.logWeight.mockResolvedValue({
+      account: at(weight_kg),
+      weights: [{ logged_on: PLAN.plan_date, weight_kg }, EARLIER],
+    });
+    await renderScreen(<WeightScreen />, LOSING);
+    await fireEvent.changeText(await screen.findByLabelText('Weight in kg'), typed);
+    await fireEvent.press(screen.getByText('Save weight'));
+  }
+
+  it('saves a weigh-in, and shows the new target and the change', async () => {
+    await weighIn('79.5', 79.5);
+    expect(mock.logWeight).toHaveBeenCalledWith(79.5, PLAN.plan_date);
+    expect(await screen.findByText(/^Saved\. Your daily target is [\d,]+ kcal\.$/)).toBeTruthy();
+    expect(screen.getByText('79.5 kg')).toBeTruthy();
+    expect(screen.getByText('Down 0.5 kg')).toBeTruthy();
+  });
+
+  it('saves a weigh-in that makes the goal date unsafe, and says meals have to wait', async () => {
+    await weighIn('95', 95);
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+    expect(screen.getByText('95.0 kg')).toBeTruthy();
+    expect(screen.getByText(/Meals can’t be planned until it’s safe again\. .*The earliest safe date is/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Change my goal'));
+    expect(router.push).toHaveBeenCalledWith('/profile');
+  });
+
+  it('offers maintenance when the weigh-in reaches the goal', async () => {
+    await weighIn('74.9', 74.9);
+    expect(await screen.findByText('You’ve reached your goal weight')).toBeTruthy();
+    expect(screen.getByText('Switch to Maintenance')).toBeTruthy();
+  });
+
+  it('refuses a typing mistake without sending it', async () => {
+    await weighIn('8', 8);
+    expect(await screen.findByText('Enter your weight in kg, such as 80.5.')).toBeTruthy();
+    expect(mock.logWeight).not.toHaveBeenCalled();
   });
 });

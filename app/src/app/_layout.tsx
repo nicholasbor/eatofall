@@ -71,6 +71,7 @@ function Screens() {
       <Stack.Protected guard={hasProfile}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="profile" />
+        <Stack.Screen name="weight" />
         <Stack.Screen name="preferences" />
         <Stack.Screen name="about" />
         <Stack.Screen name="scan" />

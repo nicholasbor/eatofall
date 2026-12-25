@@ -68,6 +68,7 @@ Seven screens for the MVP. A first-time user goes sign-in → profile → target
 5. **Meal detail:** ingredients, steps, a servings selector, nutrition per serving, and like and save buttons.
 6. **Saved recipes:** liked and saved recipes, ready to reuse.
 7. **Settings:** metric or imperial, meals and snacks per day, custom macro targets, dietary preferences, About / Data sources (required by the FSANZ licence).
+8. **Weight log** (V2, from Settings): today's weigh-in, the new daily target, and past weigh-ins. A weigh-in always saves; if the goal is no longer safe at the new weight, meals can't be planned until the goal is changed.
 
 ## Dietary preferences
 

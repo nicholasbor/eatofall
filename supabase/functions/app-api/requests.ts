@@ -33,6 +33,13 @@ export const ProfileBody = z.object({
   }),
 });
 
+/** Weights outside this are typing mistakes; the weight_log table has the same limits. */
+export const WeightBody = z.object({
+  /** The user's own calendar date. */
+  today: isoDate,
+  weight_kg: z.number().min(30).max(300),
+});
+
 export const SettingsBody = z.object({
   units: units.optional(),
   meals_per_day: z.number().int().min(1).max(3).optional(),

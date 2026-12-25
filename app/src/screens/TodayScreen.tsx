@@ -21,7 +21,7 @@ import { goalEnd } from '../logic/goalEnd';
 import { dailyTarget } from '../logic/profile';
 import { capitalise, slotLabel } from '../logic/recipes';
 import { findSavedPlan, PLANNING_TIME_MS } from '../logic/savedPlan';
-import { formatKcal } from '../logic/targetMessages';
+import { blockedMessage, formatKcal } from '../logic/targetMessages';
 import { longDate } from '../logic/today';
 import { messageFrom, useAccount } from '../state/AccountContext';
 import { useToday } from '../state/useToday';
@@ -174,7 +174,8 @@ export function TodayScreen() {
       ) : (
         <Card title="Your goal needs an update">
           <Text style={styles.body}>
-            Your current goal doesn’t give a safe target for today. Check your weight, goal weight and date.
+            Meals can’t be planned until it’s safe again.{' '}
+            {target && account.profile ? blockedMessage(target.errors, account.profile.units) : null}
           </Text>
           <SecondaryButton label="Open my profile" onPress={() => router.push('/profile')} />
         </Card>

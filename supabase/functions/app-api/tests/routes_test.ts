@@ -38,6 +38,11 @@ Deno.test("each route runs its own database function", async () => {
     ["POST /pantry", { food_id: 5, name: " milk " }, "add_pantry_item", { p_food_id: 5, p_name: "milk" }],
     ["DELETE /pantry/12", null, "remove_pantry_item", { p_pantry_item_id: 12 }],
     ["GET /plans/2026-12-22", null, "get_meal_plan", { p_date: "2026-12-22" }],
+    ["GET /weights", null, "get_weight_log", undefined],
+    ["POST /weights", { today: "2026-12-22", weight_kg: 79.4 }, "log_weight", {
+      p_weight_kg: 79.4,
+      p_today: "2026-12-22",
+    }],
     ["GET /recipes", null, "get_saved_recipes", undefined],
     ["GET /recipes/7", null, "get_recipe", { p_recipe_id: 7 }],
     ["PUT /recipes/7/marks", { liked: true, saved: false }, "mark_recipe", {
@@ -132,4 +137,16 @@ Deno.test("checking a food to leave out searches for it and suggests a close spe
   const r = await handle(request("GET /foods?exclude=mushrom"), deps);
   assertEquals(r.body, { matches: false, suggestions: ["mushroom"] });
   assertEquals(deps.calls, [{ as: "backend", name: "search_foods", args: { p_query: "mushrom", p_limit: 25 } }]);
+});
+
+Deno.test("a weigh-in is saved even when it makes the goal unsafe, but not with a wrong date or weight", async () => {
+  // 80 kg to 75 kg in 10 days is far too fast, and saving the profile would be refused
+  const goal = { type: "lose_fat", goal_weight_kg: 75, goal_date: "2027-01-01" };
+  const deps = fakeDeps({ get_account: { profile: { ...PROFILE, goal } }, log_weight: { saved: true } });
+  const r = await handle(request("POST /weights", { today: "2026-12-22", weight_kg: 82 }), deps);
+  assertEquals(r, { status: 200, body: { saved: true } });
+  for (const bad of [{ today: "2026-12-01", weight_kg: 80 }, { today: "2026-12-22", weight_kg: 8 }]) {
+    assertEquals((await handle(request("POST /weights", bad), deps)).status, 400);
+  }
+  assertEquals(deps.calls.length, 1);
 });

@@ -134,6 +134,10 @@ To change the list, edit `seed/common_ingredients.sql` and run it again. No depl
 
 In the SQL editor, run `migrations/20261225100000_swap_meal.sql`, then deploy `generate-meals`. `tests/app_data_tests.sql` covers it.
 
+## Weight log
+
+In the SQL editor, run `migrations/20261225110000_weight_log.sql`, then deploy `app-api`. `tests/app_data_tests.sql` covers it.
+
 ### The shared calculator
 
 The calorie calculator in `app/src/logic` is copied to `functions/_shared/logic`, so the backend blocks unsafe targets with exactly the same code. After changing `energy.ts`, `macros.ts`, `profile.ts`, `target.ts` or `units.ts`, run `node scripts/sync-shared-logic/sync.mjs` and deploy again. A unit test in the app fails if the copies differ.

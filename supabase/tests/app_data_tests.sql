@@ -84,6 +84,32 @@ begin
   end;
 end $$;
 
+-- The weight log: a weigh-in always saves, whatever it does to the goal
+do $$
+declare
+  v jsonb;
+begin
+  -- 79 kg to 75 kg by 1 June was fine; at 140 kg that date is far from safe
+  v := public.log_weight(140, date '2027-05-30');
+  assert (v -> 'account' -> 'profile' ->> 'weight_kg')::numeric = 140, 'the new weight is the current one';
+  assert v -> 'account' -> 'profile' -> 'goal' ->> 'goal_date' = '2027-06-01', 'the goal is left alone';
+  assert v -> 'weights' -> 0 ->> 'logged_on' = '2027-05-30' and jsonb_array_length(v -> 'weights') = 3, 'newest first';
+
+  v := public.log_weight(79.5, date '2026-12-28');
+  assert v -> 'weights' -> 0 = '{"logged_on": "2026-12-28", "weight_kg": 79.50}'::jsonb, 'a future weigh-in never hides today''s';
+  v := public.log_weight(79.4, date '2026-12-28');
+  assert jsonb_array_length(v -> 'weights') = 3 and (v -> 'weights' -> 0 ->> 'weight_kg')::numeric = 79.4,
+         'weighing in again the same day replaces the first';
+  v := public.log_weight(79.4, date '2026-12-29');
+  assert v -> 'account' -> 'profile' ->> 'weighed_on' = '2026-12-29', 'an unchanged weight counts as a new weigh-in';
+
+  begin
+    perform public.log_weight(8, date '2026-12-29');
+    assert false, 'an impossible weight must be refused';
+  exception when check_violation then null;
+  end;
+end $$;
+
 -- Preferences are replaced as a whole
 do $$
 declare
@@ -185,6 +211,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 do $$
 begin
   assert public.get_account() -> 'profile' = 'null'::jsonb, 'B must not see A''s profile';
+  assert public.get_weight_log() = '[]'::jsonb, 'B must not see A''s weights';
   assert public.get_pantry() = '[]'::jsonb, 'B must not see A''s pantry';
   assert public.get_meal_plan('2026-12-23') is null, 'B must not see A''s plan';
   assert public.recent_meal_names('2026-12-23') = '[]'::jsonb, 'B must not see A''s meal names';

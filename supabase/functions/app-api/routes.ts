@@ -3,6 +3,8 @@
 //
 //   GET    /account                 profile, settings and preferences
 //   PUT    /profile                 save the profile; unsafe goals are refused
+//   GET    /weights                 weigh-ins, newest first
+//   POST   /weights                 log today's weight; always saved, even if the goal is no longer safe
 //   PUT    /settings                units, meals and snacks per day
 //   PUT    /preferences             cuisines and exclusions
 //   GET    /pantry                  the pantry
@@ -21,7 +23,7 @@ import { dailyTarget, type Profile, weighedOn } from "../_shared/logic/profile.t
 import { isUsersToday } from "../_shared/today.ts";
 import { cleanBarcode } from "./barcode.ts";
 import { checkExclusion } from "./exclusions.ts";
-import { IsoDate, MarkBody, PantryBody, PreferencesBody, ProfileBody, SettingsBody } from "./requests.ts";
+import { IsoDate, MarkBody, PantryBody, PreferencesBody, ProfileBody, SettingsBody, WeightBody } from "./requests.ts";
 
 export interface ApiRequest {
   method: string;
@@ -92,6 +94,19 @@ export async function handle(req: ApiRequest, deps: ApiDeps): Promise<ApiRespons
           );
           if (!target.ok) return { status: 422, body: { error: "target_blocked", errors: target.errors } };
           return ok(await asUser("save_profile", { p_profile: profile, p_today: today }));
+        });
+
+      case "GET weights":
+        return ok(await asUser("get_weight_log"));
+
+      case "POST weights":
+        // No goal check here, on purpose: generate-meals and the app both work the
+        // target out again each time, so an unsafe goal blocks meals, not the weigh-in
+        return await withBody(WeightBody, req.body, async ({ today, weight_kg }) => {
+          if (!isUsersToday(today, deps.now)) {
+            return { status: 400, body: { error: "wrong_date", message: "Check the date on your phone." } };
+          }
+          return ok(await asUser("log_weight", { p_weight_kg: weight_kg, p_today: today }));
         });
 
       case "PUT settings":

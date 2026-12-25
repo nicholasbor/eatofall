@@ -3,6 +3,7 @@
 
 import type { CustomError } from './customTarget';
 import type { MacroWarning } from './macros';
+import type { DailyTarget } from './profile';
 import { FormField, formatAuDate } from './profileForm';
 import { TargetError } from './target';
 import { formatWeight, UnitSystem } from './units';
@@ -60,6 +61,17 @@ export function targetErrorMessage(error: TargetError, units: UnitSystem): strin
             `more than your safe maximum of ${formatKcal(error.max_deficit_kcal)}. ` +
             `The earliest safe date is ${formatAuDate(error.earliest_safe_date)}.`;
   }
+}
+
+/** Why a saved goal has no safe target today, in plain words. */
+export function blockedMessage(errors: Extract<DailyTarget, { ok: false }>['errors'], units: UnitSystem): string {
+  return errors
+    .map((error) =>
+      error.code === 'CUSTOM_OUTSIDE_SAFE_RANGE'
+        ? `Your own macros no longer fit your safe range of ${formatKcal(error.min_kcal)} to ${formatKcal(error.max_kcal)} kcal a day.`
+        : targetErrorMessage(error, units),
+    )
+    .join(' ');
 }
 
 export function customErrorMessage(error: CustomError): string {

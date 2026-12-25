@@ -689,6 +689,15 @@ describe('cooking', () => {
     expect(await screen.findByText('Simmer the oats')).toBeTruthy();
   });
 
+  it('uses the servings it is opened with, not those of an old cook', async () => {
+    await startCooking();
+    await renderScreen(<RecipeScreen recipeId={7} initialServings={4} />);
+    expect(await screen.findByText('4 servings')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Resume cooking, step 1' }));
+    await renderScreen(<CookScreen recipeId={7} />);
+    expect(await screen.findByText('320 g')).toBeTruthy();
+  });
+
   it('clears the ticks and the step when you finish', async () => {
     const recipe = await renderScreen(<RecipeScreen recipeId={7} />);
     await screen.findByText('0 of 2 ready');
@@ -697,7 +706,11 @@ describe('cooking', () => {
     await startCooking();
     const cook = await renderScreen(<CookScreen recipeId={7} />);
     await fireEvent.press(await screen.findByText('Next step'));
+    await fireEvent.press(screen.getByText('Finish cooking')); // a double tap on Next
+    expect(router.dismissAll).not.toHaveBeenCalled();
+    const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
     await fireEvent.press(screen.getByText('Finish cooking'));
+    later.mockRestore();
     expect(router.dismissAll).toHaveBeenCalled();
     await cook.unmount();
 

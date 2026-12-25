@@ -23,6 +23,39 @@ describe('ingredientsByStep', () => {
     expect(find(step, names)).toEqual(expected);
   });
 
+  it.each([
+    ['Brown the beef.', 'beef stir-fry strips'],
+    ['Sear the beef.', 'beef scotch fillet'],
+    ['Flake in the tuna.', 'canned tuna in springwater'],
+    ['Grate over the cheddar.', 'cheddar cheese'],
+    ['Toast the sourdough.', 'sourdough bread'],
+    ['Stir in the hoisin.', 'hoisin sauce'],
+    ['Whisk in the whey.', 'whey protein powder'],
+    ['Crisp the bacon.', 'bacon rashers'],
+    ['Top with the chillies.', 'red chilli'],
+    ['Add the stock, then simmer.', 'chicken stock'],
+    ['Melt butter in a pan.', 'butter'],
+  ])('“%s” means the %s', (step, name) => {
+    expect(find(step, [name])).toEqual([name]);
+  });
+
+  it('tells a job from a food', () => {
+    const names = ['lean beef mince', 'garlic', 'pork loin chop', 'onion', 'wholemeal wraps', 'butter'];
+    expect(find('Mince the garlic.', names)).toEqual(['garlic']);
+    expect(find('Chop the onion, then brown the mince.', names)).toEqual(['lean beef mince', 'onion']);
+    expect(find('Wrap in foil and bake.', names)).toEqual([]);
+    expect(find('Butter the tin.', names)).toEqual([]);
+  });
+
+  it('doesn’t take one food for another made from it', () => {
+    expect(find('Add the chicken stock.', ['chicken breast', 'stock'])).toEqual(['stock']);
+    expect(find('Stir in the tomato paste.', ['tomatoes'])).toEqual([]);
+    expect(find('Add the garlic, oil and salt.', ['garlic', 'olive oil'])).toEqual(['garlic', 'olive oil']);
+    expect(find('Slice the red pepper.', ['black pepper'])).toEqual([]);
+    expect(find('Chop the tomatoes.', ['tomato sauce'])).toEqual([]);
+    expect(find('Line a baking tray.', ['baking powder'])).toEqual([]);
+  });
+
   it('takes the longest name, and an exact name before a longer one', () => {
     const names = ['peanut butter', 'butter', 'onion', 'spring onions', 'sweet potato'];
     expect(find('Melt the butter.', names)).toEqual(['butter']);

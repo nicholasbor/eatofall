@@ -1,8 +1,8 @@
 // Meal detail (docs/product-spec.md, screen 5): tick off the ingredients you
 // have, for the servings you choose, then start cooking.
 
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,6 +27,7 @@ import { useTheme, type Theme } from '../theme';
 
 interface Props {
   recipeId: number;
+  /** Left out, it's the servings you were cooking for, or 1. */
   initialServings?: number;
 }
 
@@ -36,16 +37,24 @@ async function loadRecipeOnPhone(userId: string, recipeId: number): Promise<Reci
   return planned ?? (await loadCooking(userId, recipeId).catch(() => null))?.session?.recipe ?? null;
 }
 
-export function RecipeScreen({ recipeId, initialServings = 1 }: Props) {
+export function RecipeScreen({ recipeId, initialServings }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const insets = useSafeAreaInsets();
   const { userId } = useAccount();
   const { cooking, change } = useCooking(recipeId);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
-  const [chosenServings, setChosenServings] = useState(initialServings);
+  const [chosenServings, setChosenServings] = useState(initialServings ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // A double tap would open two cooking screens. Ready again when you come back.
+  const opening = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      opening.current = false;
+    }, []),
+  );
 
   const load = useCallback(async () => {
     setError(null);
@@ -89,16 +98,16 @@ export function RecipeScreen({ recipeId, initialServings = 1 }: Props) {
     );
   }
 
-  // Once cooking has started, the servings belong to it
   const session = cooking.session;
-  const servings = session?.servings ?? chosenServings;
+  const servings = chosenServings ?? session?.servings ?? 1;
   function setServings(next: number) {
     setChosenServings(next);
     if (session) change((now) => ({ ...now, session: now.session && { ...now.session, servings: next } }));
   }
 
   function cook(step: number) {
-    if (!recipe) return;
+    if (!recipe || opening.current) return;
+    opening.current = true;
     change((now) => ({ ...now, session: { step, servings, recipe } }));
     router.push({ pathname: '/cook/[id]', params: { id: String(recipe.recipe_id) } });
   }
@@ -182,16 +191,14 @@ export function RecipeScreen({ recipeId, initialServings = 1 }: Props) {
       </ScrollView>
 
       <BottomBar>
+        {unticked ? <Text style={styles.unticked}>{unticked}</Text> : null}
         {session ? (
           <>
             <PrimaryButton label={`Resume cooking, step ${session.step + 1}`} onPress={() => cook(session.step)} />
             <SecondaryButton quiet label="Start again from step 1" onPress={() => cook(0)} />
           </>
         ) : (
-          <>
-            {unticked ? <Text style={styles.unticked}>{unticked}</Text> : null}
-            <PrimaryButton label="Start cooking" onPress={() => cook(0)} />
-          </>
+          <PrimaryButton label="Start cooking" onPress={() => cook(0)} />
         )}
       </BottomBar>
     </View>

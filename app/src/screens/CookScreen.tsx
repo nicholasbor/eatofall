@@ -4,7 +4,16 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  BackHandler,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomBar } from '../components/BottomBar';
@@ -18,6 +27,9 @@ import { capitalise, formatGrams, gramsForServings } from '../logic/recipes';
 import { ingredientsByStep } from '../logic/stepIngredients';
 import { useCooking } from '../state/useCooking';
 import { useTheme, type Theme } from '../theme';
+
+/** Finish sits where Next was. A tap this soon after Next is a double tap, not a wish to finish. */
+const DOUBLE_TAP_MS = 700;
 
 export function CookScreen({ recipeId }: { recipeId: number }) {
   const theme = useTheme();
@@ -88,9 +100,16 @@ function Steps({ session: { recipe, servings, step: savedStep }, onStep, onFinis
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [step, showAll]);
 
+  const changedAt = useRef(0);
   function goTo(next: number) {
+    changedAt.current = Date.now();
+    // From the list, the step's text is new on screen, which screen readers don't read out by themselves
+    if (showAll) AccessibilityInfo.announceForAccessibility(`Step ${next + 1}. ${recipe.steps[next]}`);
     setShowAll(false);
     onStep(next);
+  }
+  function finish() {
+    if (Date.now() - changedAt.current > DOUBLE_TAP_MS) onFinish();
   }
 
   return (
@@ -183,7 +202,7 @@ function Steps({ session: { recipe, servings, step: savedStep }, onStep, onFinis
             <PrimaryButton
               large
               label={last ? 'Finish cooking' : 'Next step'}
-              onPress={() => (last ? onFinish() : goTo(step + 1))}
+              onPress={() => (last ? finish() : goTo(step + 1))}
             />
           </View>
         </View>

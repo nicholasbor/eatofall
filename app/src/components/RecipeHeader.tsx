@@ -1,6 +1,5 @@
-import { router, useFocusEffect } from 'expo-router';
-import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { Recipe } from '../api';
@@ -17,21 +16,16 @@ interface Props {
 
 /** The block of green at the top of a recipe: its name, calories, like and save. */
 export function RecipeHeader({ recipe, saving, onMark }: Props) {
-  const { colors, dark, ...theme } = useTheme();
-  const styles = makeStyles({ colors, dark, ...theme });
-
-  // The clock and battery sit on the green, so they're white while this screen
-  // is showing. The function returned runs when you leave, and puts them back.
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle('light');
-      return () => setStatusBarStyle(dark ? 'light' : 'dark');
-    }, [dark]),
-  );
+  const theme = useTheme();
+  const { colors } = theme;
+  const styles = makeStyles(theme);
+  // The clock and battery sit on the green, so they're white while this screen is showing
+  const focused = useIsFocused();
 
   const facts = [recipe.prep_minutes ? `${recipe.prep_minutes}\u00a0min` : null, recipe.cuisine].filter(Boolean);
   return (
     <View style={styles.header}>
+      {focused ? <StatusBar style="light" /> : null}
       <View style={styles.buttons}>
         <IconButton icon="arrow-back" label="Back" color={colors.onHeader} onPress={() => router.back()} />
         <View style={styles.fill} />

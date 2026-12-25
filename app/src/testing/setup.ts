@@ -18,5 +18,6 @@ jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
 // Screens are tested one at a time, so moving between them is only recorded.
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), back: jest.fn(), dismissAll: jest.fn() },
+  useIsFocused: () => true,
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
 }));

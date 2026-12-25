@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { Text } from 'react-native';
 
 import * as api from '../api';
+import { addDays } from '../logic/target';
 import { AccountProvider, useAccountState } from '../state/AccountContext';
 import { ACCOUNT, PLAN, PROFILE, RECIPE, renderScreen } from '../testing/renderScreen';
 import { PantryScreen } from './PantryScreen';
@@ -203,8 +204,31 @@ describe('Today', () => {
     expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'any', ideas: 'tacos for dinner' });
   });
 
+  it('offers maintenance when the goal weight is reached', async () => {
+    const goal = { type: 'lose_fat' as const, goal_weight_kg: 80, goal_date: '2999-01-01' };
+    const profile = { ...PROFILE, goal, custom_macros: null };
+    mock.saveProfile.mockResolvedValue(ACCOUNT);
+    await renderScreen(<TodayScreen />, { ...ACCOUNT, profile });
+    expect(await screen.findByText('You’ve reached your goal weight')).toBeTruthy();
+    expect(screen.queryByText('Generate today’s meals')).toBeNull();
+    await fireEvent.press(screen.getByText('Switch to Maintenance'));
+    expect(mock.saveProfile).toHaveBeenCalledWith({ ...profile, goal: { type: 'maintenance' } }, PLAN.plan_date);
+    expect(await screen.findByText('2,520')).toBeTruthy(); // the new target
+  });
+
+  it('offers maintenance or a new goal when the date has passed', async () => {
+    const goal = { type: 'lose_fat' as const, goal_weight_kg: 75, goal_date: '2020-01-01' };
+    mock.saveProfile.mockRejectedValue(new api.ApiError('network', 'Can’t reach EATOFALL.'));
+    await renderScreen(<TodayScreen />, { ...ACCOUNT, profile: { ...PROFILE, goal } });
+    expect(await screen.findByText('Your goal date has passed')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Switch to Maintenance'));
+    expect(await screen.findByText('Can’t reach EATOFALL.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Set a new goal'));
+    expect(router.push).toHaveBeenCalledWith('/profile');
+  });
+
   it('blocks generating when the goal is no longer safe', async () => {
-    const past = { type: 'lose_fat' as const, goal_weight_kg: 75, goal_date: '2020-01-01' };
+    const past = { type: 'lose_fat' as const, goal_weight_kg: 60, goal_date: addDays(PLAN.plan_date, 1) };
     await renderScreen(<TodayScreen />, { ...ACCOUNT, profile: { ...PROFILE, goal: past } });
     expect(await screen.findByText('Your goal needs an update')).toBeTruthy();
     await fireEvent.press(await screen.findByText('Generate today’s meals'));

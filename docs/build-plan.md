@@ -32,7 +32,9 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [x] Plan without the pantry, and say what you feel like eating: migration `20261223100000_common_ingredients.sql`, `seed/common_ingredients.sql`, choices on Today
   - [x] Make generation succeed more often: better macro fit, only the worst meals rewritten, unreachable pantries caught first, failures explained in the app
   - [x] Safety gaps closed: recipe steps checked, no deficit under BMI 18.5, no day below the safe minimum, amounts kept out of steps, warning for a food to leave out that matches nothing
-  - [ ] Deploy `generate-meals` and `app-api` again for the two lines above (no SQL needed)
+  - [x] Daily annoyances fixed: different meals really differ, a dropped connection no longer hides a saved plan, today's meals open offline, Maintenance offered when a goal ends
+  - [ ] Run migration `20261225090000_recent_meal_names.sql`, before the deploy below
+  - [ ] Deploy `generate-meals` and `app-api` again for the changes above
   - [ ] Turn on planning without the pantry (`supabase/README.md`, "Planning without the pantry")
   - [ ] Turn on packaged products: migration, deploy both functions, load the products (`supabase/README.md`, "Packaged products")
   - [ ] Run the migration, deploy both functions, turn off sign-ups and make the accounts (`supabase/README.md`, "M4")

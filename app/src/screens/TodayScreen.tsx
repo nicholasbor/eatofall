@@ -9,6 +9,7 @@ import * as api from '../api';
 import type { Flag, MealPlan, MealSource } from '../api';
 import { Card } from '../components/Card';
 import { ChipGroup, type ChipOption } from '../components/ChipGroup';
+import { GoalEndCard } from '../components/GoalEndCard';
 import { MacroRow } from '../components/MacroRow';
 import { Notice } from '../components/Notice';
 import { PrimaryButton } from '../components/PrimaryButton';
@@ -16,6 +17,7 @@ import { RecipeRow } from '../components/RecipeRow';
 import { Screen } from '../components/Screen';
 import { SecondaryButton } from '../components/SecondaryButton';
 import { TextField } from '../components/TextField';
+import { goalEnd } from '../logic/goalEnd';
 import { dailyTarget } from '../logic/profile';
 import { capitalise, slotLabel } from '../logic/recipes';
 import { findSavedPlan, PLANNING_TIME_MS } from '../logic/savedPlan';
@@ -142,6 +144,7 @@ export function TodayScreen() {
   }
 
   const target = account.profile ? dailyTarget(account.profile, today) : null;
+  const end = account.profile ? goalEnd(account.profile, today) : null;
   const plannedFor = plan?.plan_date === today ? plan : null;
   const targetMoved = !!plannedFor && !!target?.ok && Math.abs(plannedFor.target.kcal - target.target_kcal) >= 10;
   const snackCount = plannedFor?.meals.filter((m) => m.slot === 'snack').length ?? 0;
@@ -156,6 +159,8 @@ export function TodayScreen() {
           </View>
           <MacroRow macros={target.macros} />
         </Card>
+      ) : end ? (
+        <GoalEndCard end={end} today={today} />
       ) : (
         <Card title="Your goal needs an update">
           <Text style={styles.body}>
@@ -221,7 +226,7 @@ export function TodayScreen() {
         ) : (
           <ActivityIndicator color={theme.colors.primary} />
         )
-      ) : (
+      ) : end ? null : ( // nothing to plan until the next goal is chosen
         <View style={styles.planner}>
           <ChipGroup label="Cook with" options={SOURCES} selected={source} onSelect={setSource} />
           {source === 'pantry' && pantrySize === 0 ? (

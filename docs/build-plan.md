@@ -47,4 +47,5 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [ ] Run that migration, then deploy `app-api`
   - [x] Batch cooking: Batch cook on a recipe, Batches under Settings, `/batches` endpoints, days planned around the portions, migration `20261225120000_batch_cooking.sql`
   - [ ] Run that migration, then deploy both functions
+- [x] **Automatic tests:** GitHub Actions runs the app, backend and SQL tests on every pull request (`.github/workflows/tests.yml`, `supabase/tests/run.sh`)
 - [ ] **Later — Migrate backend:** FastAPI + Postgres on a Lightsail server, same endpoints, app points to the new URL

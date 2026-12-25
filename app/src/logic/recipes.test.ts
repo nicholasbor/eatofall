@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { capitalise, formatGrams, gramsForServings, slotLabel } from './recipes';
+import { capitalise, foodDetail, formatGrams, gramsForServings, slotLabel } from './recipes';
 import { longDate, todayIso } from './today';
 
 describe('recipe helpers', () => {
@@ -21,6 +21,13 @@ describe('recipe helpers', () => {
     expect(slotLabel('snack', 2, 2)).toBe('Snack 2');
     expect(slotLabel('dinner', 1, 2)).toBe('Dinner');
     expect(capitalise('')).toBe('');
+  });
+
+  it('shows calories for packaged foods, and the full name of plain ones when it says more', () => {
+    const food = { name: 'greek yoghurt', food_name: 'Yoghurt, Greek style, plain', packaged: false, kcal_per_100g: 129.6 };
+    expect(foodDetail(food)).toBe('Yoghurt, Greek style, plain');
+    expect(foodDetail({ ...food, food_name: food.name })).toBeNull();
+    expect(foodDetail({ ...food, packaged: true })).toBe('Packaged, 130 kcal per 100 g');
   });
 });
 

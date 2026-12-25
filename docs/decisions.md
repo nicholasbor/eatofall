@@ -4,6 +4,7 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | GitHub Actions runs the app, backend and SQL tests on every pull request, with a throwaway Postgres 17 and no secrets | Mistakes show up before a merge. It can't reach live Supabase or the paid Claude API |
 | 25 Dec 2026 | Batch portions are stored on their own (`batch_portions`), not in a plan; the day's plan is made around them when it is generated | Portions are for days that have no plan yet. Removing a batch leaves plans already made alone |
 | 25 Dec 2026 | A batch is cooked on the day it is saved, for up to 12 portions in the next 7 days, one portion per meal slot | The simplest version that covers cooking on Sunday for the week. The food safety dates need a real cooking day |
 | 25 Dec 2026 | The freezing warning is worked out from the dates and ingredients each time, with no "frozen" switch: more than 3 days after cooking, or 2 for rice and pasta. On the day, the app says to eat the portion only if it was frozen | A switch someone forgets to tap would give a wrong safety message |

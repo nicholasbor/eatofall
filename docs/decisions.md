@@ -4,6 +4,8 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | Swapping a meal keeps every other meal exactly as it is, amounts included; the new meal alone has to bring the day within ±5% and above the safe minimum | The other meals may already be eaten. If they leave no room, the app says so before calling the AI |
+| 25 Dec 2026 | A swap is saved as a new plan for the day, pointing at the same recipes, and counts as one of the day's 10 generations | The old plan stays in the history, so the swapped meal is avoided next time, and the limit still caps the AI cost |
 | 25 Dec 2026 | When a fat-loss goal is reached or its date passes, Today offers Maintenance with one tap, using the suggested macros | "Your goal needs an update" left the user stuck. Macros set for losing fat would keep the deficit going |
 | 25 Dec 2026 | Today's plan and its recipes are kept on the phone (one plan, tied to the user, removed at sign-out) | Meals can be read in a kitchen or shop with no signal. The backend's copy stays the real one |
 | 25 Dec 2026 | If the connection drops while planning, the app looks for the saved plan for up to 2 minutes from the start before showing an error (or about 10 seconds if the phone stays offline) | The backend often finishes anyway, and planning again would cost another of the day's 10 tries |

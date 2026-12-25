@@ -187,11 +187,43 @@ describe('Today', () => {
     expect(screen.queryByText('Banana porridge')).toBeNull();
   });
 
+  it('swaps one meal and keeps the others', async () => {
+    const LUNCH = { ...RECIPE, recipe_id: 8, name: 'Chicken rice bowl' };
+    const plan = { ...PLAN, meals: [...PLAN.meals, { slot: 'lunch' as const, position: 1, recipe: LUNCH }] };
+    mock.getMealPlan.mockResolvedValue(plan);
+    mock.generateMeals.mockImplementation(async () => {
+      const lunch = { slot: 'lunch' as const, position: 1, recipe: { ...LUNCH, recipe_id: 9, name: 'Tuna salad' } };
+      mock.getMealPlan.mockResolvedValue({ ...plan, plan_id: 2, meals: [PLAN.meals[0], lunch] });
+      return { plan_id: 2, flags: [] };
+    });
+    await renderScreen(<TodayScreen />);
+    await screen.findByText('Chicken rice bowl');
+    await fireEvent.press(screen.getByRole('button', { name: 'Swap lunch' }));
+    expect(mock.generateMeals).toHaveBeenCalledWith(
+      PLAN.plan_date,
+      { source: 'pantry', ideas: '' },
+      { plan_id: 1, slot: 'lunch', position: 1 },
+    );
+    expect(await screen.findByText('Tuna salad')).toBeTruthy();
+    expect(screen.queryByText('Chicken rice bowl')).toBeNull();
+    expect(screen.getByText('Banana porridge')).toBeTruthy();
+  });
+
+  it('keeps the meal and says why when it can’t be swapped', async () => {
+    const message = 'Today’s other meals leave no room for a different breakfast within your targets.';
+    mock.getMealPlan.mockResolvedValue(PLAN);
+    mock.generateMeals.mockRejectedValue(new api.ApiError('no_room', message));
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Swap breakfast' }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByText('Banana porridge')).toBeTruthy();
+  });
+
   it('plans from the pantry unless told otherwise', async () => {
     mock.generateMeals.mockResolvedValue({ plan_id: 1, flags: [] });
     await renderScreen(<TodayScreen />);
     await fireEvent.press(await screen.findByText('Generate today’s meals'));
-    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'pantry', ideas: '' });
+    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'pantry', ideas: '' }, undefined);
   });
 
   it('plans with any ingredients and your ideas, even with an empty pantry', async () => {
@@ -201,7 +233,7 @@ describe('Today', () => {
     await fireEvent.press(await screen.findByText('Any ingredients'));
     await fireEvent.changeText(screen.getByLabelText('What do you feel like? (optional)'), ' tacos for dinner ');
     await fireEvent.press(screen.getByText('Generate today’s meals'));
-    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'any', ideas: 'tacos for dinner' });
+    expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'any', ideas: 'tacos for dinner' }, undefined);
   });
 
   it('offers maintenance when the goal weight is reached', async () => {

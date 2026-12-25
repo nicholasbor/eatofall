@@ -8,6 +8,7 @@
 // something, and the check says which kind of food would fix it. It is meant
 // to be generous: a day it refuses is truly impossible.
 
+import { ZERO } from "./nutrition.ts";
 import { exclusionReason } from "./pantry.ts";
 import { foodKind, portionLimits } from "./portions.ts";
 import type { Food, Ingredient, Macros, Preferences } from "./types.ts";
@@ -26,10 +27,11 @@ const ROUNDS = 6000;
  * every food, look at which way each amount should move to shrink the misses,
  * take a small step that way, clamp to the limits, repeat. The problem is
  * bowl-shaped (convex), so walking downhill always ends at the best answer.
+ * `kept` is what meals that can't change already add up to.
  */
-export function closestMiss(foods: Food[], day: Macros, slots: number): number {
+export function closestMiss(foods: Food[], day: Macros, slots: number, kept: Macros = ZERO): number {
   const keys = KEYS.filter((k) => day[k] > 0);
-  const mealKcal = day.kcal / slots;
+  const mealKcal = Math.max(0, day.kcal - kept.kcal) / slots;
   // a[k][j]: how much of target k the biggest sensible day's amount of food j gives
   const a = keys.map((k) =>
     foods.map((f) => {
@@ -39,7 +41,8 @@ export function closestMiss(foods: Food[], day: Macros, slots: number): number {
     })
   );
   const stepSize = 1 / Math.max(1e-9, a.flat().reduce((sum, x) => sum + x * x, 0));
-  const reach = (x: number[]) => a.map((row) => row.reduce((sum, c, j) => sum + c * x[j], 0));
+  const start = keys.map((k) => kept[k] / day[k]);
+  const reach = (x: number[]) => a.map((row, k) => row.reduce((sum, c, j) => sum + c * x[j], start[k]));
   const worst = (x: number[]) => Math.max(...reach(x).map((r) => Math.abs(r - 1)));
 
   let x = foods.map(() => 0.5);
@@ -119,14 +122,23 @@ export function listWith(word: "and" | "or", items: string[]): string {
 
 export type Feasibility = { ok: true } | {
   ok: false;
-  /** What to add, in plain words: "a lean source of protein, such as chicken breast or tofu". */
-  add: string;
+  /**
+   * What to add, in plain words: "a lean source of protein, such as chicken
+   * breast or tofu". Null when the kept meals are the problem, not the pantry.
+   */
+  add: string | null;
 };
 
 /** Checks the ingredients the AI would be offered, and says what's missing when they can't work. */
-export function checkFeasible(ingredients: Ingredient[], day: Macros, slots: number, prefs: Preferences): Feasibility {
+export function checkFeasible(
+  ingredients: Ingredient[],
+  day: Macros,
+  slots: number,
+  prefs: Preferences,
+  kept: Macros = ZERO,
+): Feasibility {
   const foods = ingredients.filter((i) => !i.basic && foodKind(i.food) !== "seasoning").map((i) => i.food);
-  const works = (extra: Food[]) => closestMiss([...foods, ...extra], day, slots) <= REFUSE_BEYOND;
+  const works = (extra: Food[]) => closestMiss([...foods, ...extra], day, slots, kept) <= REFUSE_BEYOND;
   if (works([])) return { ok: true };
 
   const kinds = KINDS.map((k) => ({
@@ -134,6 +146,7 @@ export function checkFeasible(ingredients: Ingredient[], day: Macros, slots: num
     examples: k.examples.filter((f) => !exclusionReason(f.food_name, f, prefs)),
   }))
     .filter((k) => k.examples.length > 0);
+  if (kept.kcal > 0 && !works(kinds.flatMap((k) => k.examples))) return { ok: false, add: null };
   // Try one kind, then two, then everything: suggest the shortest list that works
   const pairs = kinds.flatMap((a, i) => kinds.slice(i + 1).map((b) => [a, b]));
   const fix = [...kinds.map((k) => [k]), ...pairs].find((ks) => works(ks.map((k) => k.examples[0]))) ?? kinds;

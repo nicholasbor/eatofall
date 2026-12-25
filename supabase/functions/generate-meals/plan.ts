@@ -6,7 +6,7 @@
 import { assignMeals, checkMeal, slotKey } from "./checks.ts";
 import { checkFeasible, listWith } from "./feasibility.ts";
 import { fitMacros, type FitMeal, roundDay } from "./macroFit.ts";
-import { addMacros, deviation, divideMacros, roundMacros, totalOf, ZERO } from "./nutrition.ts";
+import { addMacros, deviation, divideMacros, roundMacros, totalOf } from "./nutrition.ts";
 import { BASICS, buildOffer } from "./pantry.ts";
 import { buildUserMessage, SYSTEM_PROMPT } from "./prompt.ts";
 import type { AiMeal, AiPlan } from "./recipeSchema.ts";
@@ -16,9 +16,19 @@ import { pickReused } from "./reuse.ts";
 import { chooseRewrites, guideFor } from "./rewrite.ts";
 import { normaliseName } from "../_shared/names.ts";
 import { withoutAmounts } from "./steps.ts";
-import { slotTargets } from "./slots.ts";
+import { keptAsFood, type KeptMeal, keptTotal, leftOver, openSlots } from "./kept.ts";
 import type { CheckedItem } from "./checks.ts";
-import type { Flag, Food, Ingredient, Macros, PlannedMeal, Preferences, SavedRecipe, SlotTarget } from "./types.ts";
+import type {
+  Flag,
+  Food,
+  Ingredient,
+  Macros,
+  PlannedMeal,
+  Preferences,
+  SavedRecipe,
+  Slot,
+  SlotTarget,
+} from "./types.ts";
 
 /** AI calls for one day, counting every retry. */
 export const MAX_AI_CALLS = 3;
@@ -27,11 +37,20 @@ export const MAX_AI_CALLS = 3;
  * What generatePlan needs: a checked request. Omit<...> & {...} means "the
  * request type, but with preferences as plain strings, and source, ideas and
  * min_kcal optional", so tests can build one easily. `recent_meals` are the
- * names of meals planned lately, for the AI to avoid.
+ * names of meals planned lately, for the AI to avoid. `kept` meals stay as
+ * they are, and `only` is the one slot to fill when a meal is swapped.
  */
 export type PlanInput =
   & Omit<GenerateMealsRequest, "preferences" | "source" | "ideas" | "min_kcal">
-  & { preferences: Preferences; source?: Source; ideas?: string; min_kcal?: number; recent_meals?: string[] };
+  & { preferences: Preferences; source?: Source; ideas?: string; min_kcal?: number; recent_meals?: string[] }
+  & { kept?: KeptMeal[]; only?: { slot: Slot; position: number } };
+
+/** A meal smaller than this isn't worth cooking. */
+const MIN_SLOT_KCAL = 50;
+
+/** The slots to fill, and the size of each. */
+const targetsFor = (req: PlanInput): SlotTarget[] =>
+  openSlots(req.target, req.meals_per_day, req.snacks_per_day, req.kept ?? [], req.only);
 
 export type AiResult = { ok: true; plan: AiPlan } | { ok: false; error: string };
 
@@ -55,7 +74,7 @@ export type PlanResult =
   }
   | {
     ok: false;
-    error: "empty_pantry" | "pantry_short" | "generation_failed";
+    error: "empty_pantry" | "pantry_short" | "no_room" | "generation_failed";
     /** For the user, in plain words. */
     message: string;
     /** The details, for the log. */
@@ -94,7 +113,7 @@ export async function prepareDay(req: PlanInput, matchFoods: PlanDeps["matchFood
   // aren't theirs, so there is nothing to tell.
   const flags = req.source === "any" ? [] : offer.flags;
   const ingredients = [...offer.allowed.values()];
-  const stop = (error: "empty_pantry" | "pantry_short", message: string) => ({
+  const stop = (error: "empty_pantry" | "pantry_short" | "no_room", message: string) => ({
     ok: false as const,
     error,
     message,
@@ -112,7 +131,18 @@ export async function prepareDay(req: PlanInput, matchFoods: PlanDeps["matchFood
     );
   }
 
-  const feasible = checkFeasible(ingredients, req.target, req.meals_per_day + req.snacks_per_day, prefs);
+  const kept = req.kept ?? [];
+  const slots = targetsFor(req);
+  const noRoom = slots.some((t) => t.kcal < MIN_SLOT_KCAL);
+  const feasible = checkFeasible(ingredients, req.target, slots.length, prefs, keptTotal(kept));
+  if (kept.length > 0 && (noRoom || (!feasible.ok && feasible.add === null))) {
+    return stop(
+      "no_room",
+      `Today’s other meals leave no room for a different ${
+        slots[0].slot
+      } within your targets. Plan different meals instead.`,
+    );
+  }
   if (!feasible.ok) {
     return stop(
       "pantry_short",
@@ -145,7 +175,8 @@ export async function planDay(
 ): Promise<PlanResult> {
   const { req, offer, ingredients, flags } = ctx;
   const prefs = req.preferences;
-  const targets = slotTargets(req.target, req.meals_per_day, req.snacks_per_day);
+  const targets = targetsFor(req);
+  const left = leftOver(req.target, req.kept ?? []); // what these slots have to add up to
   const pool = new Map<string, DoneMeal[]>(targets.map((t) => [slotKey(t), []]));
   const mealsFor = (t: SlotTarget) => pool.get(slotKey(t))!;
 
@@ -178,7 +209,7 @@ export async function planDay(
     if (open.length > 0) {
       // Aim the missing meals at what the rest of the day still needs
       const kept = targets.filter((t) => !open.includes(t)).map((t) => mealsFor(t)[0]);
-      ask = guideFor(open, req.target, kept.map(perServing));
+      ask = guideFor(open, left, kept.map(perServing));
       continue;
     }
 
@@ -196,7 +227,7 @@ export async function planDay(
     }
 
     const inDay = day.meals.map((m) => ({ target: m.target, nutrition: perServing(m) }));
-    ask = chooseRewrites(inDay, req.target);
+    ask = chooseRewrites(inDay, left);
     feedback = [
       `The whole day came out ${
         day.misses.map((m) => m.text).join(", ")
@@ -291,12 +322,18 @@ function fitDay(meals: DoneMeal[], { offer, req }: DayContext): Day {
     kcal: d.target.kcal,
     fixed: isBasic,
   }));
+  const kept = req.kept ?? [];
+  if (kept.length > 0) {
+    const food = keptAsFood(kept);
+    const item = { name: food.food_name, food_id: 0, food_name: food.food_name, food, grams: 100 };
+    input.push({ items: [item], servings: 1, kcal: food.kcal_per_100g, fixed: () => true });
+  }
   const minKcal = req.min_kcal ?? 0;
   const items = roundDay(fitMacros(input, req.target, minKcal), input, req.target, minKcal);
   const fitted = meals.map((d, i) => ({ ...d, items: items[i] }));
 
   // Added up from the rounded numbers, so the total always matches the meals shown
-  const totals = roundMacros(fitted.reduce((sum, m) => addMacros(sum, roundMacros(perServing(m))), ZERO));
+  const totals = roundMacros(fitted.reduce((sum, m) => addMacros(sum, roundMacros(perServing(m))), keptTotal(kept)));
   const dev = deviation(totals, req.target);
   // Calories and each macro must be within ±5% (hard: docs/calorie-logic.md, section 7)
   const misses = LABELS.flatMap(([key, label]) => {

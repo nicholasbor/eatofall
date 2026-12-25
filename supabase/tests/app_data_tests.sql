@@ -124,6 +124,7 @@ declare
   v         jsonb;
   v_recipe  bigint;
   v_copy    bigint;
+  v_swap    jsonb;
 begin
   assert public.get_meal_plan('2026-12-20') is null, 'no plan yet';
   perform public.save_meal_plan(public.start_meal_generation(10), v_plan);
@@ -155,6 +156,18 @@ begin
   perform public.save_meal_plan(public.start_meal_generation(10), jsonb_set(v_plan, '{totals,kcal}', '2010'));
   assert (public.get_meal_plan('2026-12-23') -> 'totals' ->> 'kcal')::numeric = 2010, 'the newest plan is current';
 
+  -- Swapping one meal: a new plan where the other meal is the same recipe, like included
+  v := public.get_meal_plan('2026-12-23');
+  v_copy := (v -> 'meals' -> 0 -> 'recipe' ->> 'recipe_id')::bigint;
+  v_swap := jsonb_set(v_plan, '{meals}', jsonb_build_array(
+    jsonb_build_object('slot', 'breakfast', 'position', 1, 'recipe_id', v_copy),
+    jsonb_set(v_plan -> 'meals' -> 0, '{slot}', '"snack"') #- '{recipe,origin_recipe_id}'));
+  perform public.save_meal_plan(public.start_meal_generation(10), v_swap);
+  v := public.get_meal_plan('2026-12-23');
+  assert (v -> 'meals' -> 0 -> 'recipe' ->> 'recipe_id')::bigint = v_copy, 'the kept meal is the same recipe';
+  assert (v -> 'meals' -> 0 -> 'recipe' ->> 'liked')::boolean, 'the kept meal keeps its like';
+  assert (v -> 'meals' -> 1 -> 'recipe' ->> 'recipe_id')::bigint <> v_copy, 'the swapped meal is a new recipe';
+
   -- Meals to avoid repeating: every plan for the day and the 2 days before, each name once
   assert public.recent_meal_names('2026-12-19') = '[]'::jsonb, 'a later plan is not recent';
   assert public.recent_meal_names('2026-12-22') @> to_jsonb(v_plan -> 'meals' -> 0 -> 'recipe' ->> 'name'), 'planned 2 days ago';
@@ -177,6 +190,17 @@ begin
   assert public.recent_meal_names('2026-12-23') = '[]'::jsonb, 'B must not see A''s meal names';
   assert public.get_recipe(current_setting('test.recipe')::bigint) is null, 'B must not see A''s recipe';
   assert public.mark_recipe(current_setting('test.recipe')::bigint, true, true) is null, 'B can''t save A''s recipe';
+  begin
+    perform public.save_meal_plan(null, jsonb_build_object(
+      'plan_date', '2026-12-23',
+      'target', '{"kcal": 2000, "protein_g": 150, "fat_g": 60, "carbs_g": 215}'::jsonb,
+      'totals', '{"kcal": 2000, "protein_g": 150, "fat_g": 60, "carbs_g": 215}'::jsonb,
+      'meals', jsonb_build_array(jsonb_build_object(
+        'slot', 'lunch', 'recipe_id', current_setting('test.recipe')::bigint))));
+    assert false, 'B must not plan A''s recipe';
+  exception when sqlstate 'P0404' then
+    null;
+  end;
   assert (select count(*) from public.weight_log) + (select count(*) from public.user_preferences)
        + (select count(*) from public.saved_recipes) = 0, 'B must not see A''s rows';
   begin

@@ -6,10 +6,12 @@ interface Props {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** For screen readers, when the words need more around them: "Swap lunch". */
+  accessibilityLabel?: string;
 }
 
 /** The quietest action: words only (DESIGN.md, "Secondary actions"). Still 48dp tall to tap. */
-export function TextButton({ label, onPress, disabled }: Props) {
+export function TextButton({ label, onPress, disabled, accessibilityLabel }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   return (
@@ -17,6 +19,7 @@ export function TextButton({ label, onPress, disabled }: Props) {
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled }}
       android_ripple={{ color: theme.colors.primaryContainer }}
       style={styles.button}

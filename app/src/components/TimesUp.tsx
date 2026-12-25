@@ -19,25 +19,40 @@ import { useTheme, type Theme } from '../theme';
 import { AddTime } from './AddTime';
 import { PrimaryButton } from './PrimaryButton';
 
+/** A tap this soon was meant for what was there before: Next, or the last timer's Done. */
+const STRAY_TAP_MS = 700;
+
 /** Covers any screen when a timer ends, and stays until each one gets Done or more time. */
 export function TimesUp() {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const insets = useSafeAreaInsets();
-  const { timers, add, remove } = useTimers();
+  const { timers, allowed, add, remove } = useTimers();
   const now = useNow(timers.some((timer) => timer.ends_at !== null));
   const finished = finishedTimers(timers, now);
 
-  // Buzz once for each end. The sound comes from the alarm (timerAlarms.ts).
+  // The buttons move whenever a timer joins or leaves the list
+  const shown = finished.map((timer) => `${timer.id} ${timer.ends_at}`).join();
+  const lastShown = useRef('');
+  const changedAt = useRef(0);
+  useEffect(() => {
+    if (shown === lastShown.current) return;
+    lastShown.current = shown;
+    changedAt.current = Date.now();
+  }, [shown]);
+  const onPurpose = () => Date.now() - changedAt.current > STRAY_TAP_MS;
+
+  // Announce each end once. The sound comes from the alarm (timerAlarms.ts), and
+  // so does the buzz, unless notifications are refused.
   const announced = useRef(new Set<string>());
   useEffect(() => {
     const fresh = finished.filter((timer) => !announced.current.has(`${timer.id} ${timer.ends_at}`));
     if (fresh.length === 0) return;
     fresh.forEach((timer) => announced.current.add(`${timer.id} ${timer.ends_at}`));
     AccessibilityInfo.announceForAccessibility(`Time’s up. ${fresh.map((timer) => timer.name).join('. ')}`);
-    // Not for one that ended while the app was closed: the phone buzzed then
+    // Not for one that ended while the app was closed
     const justNow = fresh.some((timer) => now - timer.ends_at! < MINUTE / 6);
-    if (justNow && AppState.currentState === 'active') Vibration.vibrate(VIBRATION);
+    if (justNow && allowed !== true && AppState.currentState === 'active') Vibration.vibrate(VIBRATION);
   });
 
   return (
@@ -68,12 +83,13 @@ export function TimesUp() {
                   </Text>
                 </View>
                 <Text style={styles.detail}>Not ready yet? Add time from now.</Text>
-                <AddTime name={timer.name} onAdd={(minutes) => add(timer.id, minutes)} />
+                <AddTime name={timer.name} onAdd={(minutes) => onPurpose() && add(timer.id, minutes)} />
                 <PrimaryButton
                   large
                   label="Done"
                   accessibilityLabel={`Done with ${timer.name}`}
                   onPress={() => {
+                    if (!onPurpose()) return;
                     Vibration.cancel();
                     remove(timer.id);
                   }}

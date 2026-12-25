@@ -5,11 +5,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
+import { Alert, Text } from 'react-native';
 
 import type { Recipe } from '../api';
 import { NOT_STARTED } from '../logic/cooking';
 import { MINUTE } from '../logic/timers';
+import { useAccountState } from '../state/AccountContext';
 import { loadCooking, saveCooking } from '../storage/cookingStorage';
 import { RECIPE, renderScreen } from '../testing/renderScreen';
 import { CookScreen } from './CookScreen';
@@ -50,6 +51,10 @@ afterEach(() => {
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const pass = (minutes: number) => {
   now += minutes * MINUTE;
+};
+/** Taps in the first moment of "Time's up" are ignored, so wait it out. */
+const settle = () => {
+  now += 1000;
 };
 const scheduled = () => alarms.scheduleNotificationAsync.mock.calls.map(([request]) => (request.trigger as { date: number }).date);
 
@@ -123,11 +128,13 @@ describe('cooking timers', () => {
     await press('Start 12 min timer');
     pass(14);
     expect(await screen.findByText('Time’s up')).toBeTruthy();
+    settle();
     await press('Add 3 minutes to Salmon, step 1');
     expect(await screen.findByText('3:00')).toBeTruthy();
     expect(screen.queryByText('Time’s up')).toBeNull();
     pass(3);
     expect(await screen.findByText('Time’s up')).toBeTruthy();
+    settle();
     await press('Add a custom time to Salmon, step 1');
     await fireEvent.changeText(screen.getByLabelText('Add in minutes'), '0');
     await press('Add time');
@@ -137,8 +144,50 @@ describe('cooking timers', () => {
     expect(await screen.findByText('8:00')).toBeTruthy();
     pass(8);
     expect(await screen.findByText('Time’s up')).toBeTruthy();
+    settle();
     await press('Done with Salmon, step 1');
     expect(screen.queryByText('Time’s up')).toBeNull();
+  });
+
+  it('ignores a tap meant for the screen underneath', async () => {
+    await cook();
+    await press('Start 12 min timer');
+    pass(12);
+    await screen.findByText('Time’s up');
+    await press('Done with Salmon, step 1');
+    expect(screen.getByText('Time’s up')).toBeTruthy();
+  });
+
+  it('keeps the rows still while you add time', async () => {
+    await cook();
+    await press('Start 12 min timer');
+    await press('Next step');
+    await press('Start 4 min timer');
+    const names = () => screen.getAllByText(/, step \d$/).map((node) => node.props.children.replace('\u00a0', ' '));
+    await press('Show options for Broccoli, step 2');
+    await press('Add 5 minutes to Broccoli, step 2');
+    await press('Add 5 minutes to Broccoli, step 2');
+    expect(await screen.findByText('14:00')).toBeTruthy();
+    expect(names()).toEqual(['Broccoli, step 2', 'Salmon, step 1']);
+    await press('Hide options for Broccoli, step 2');
+    expect(names()).toEqual(['Salmon, step 1', 'Broccoli, step 2']);
+  });
+
+  it('signing out stops every timer and alarm', async () => {
+    function SignOut() {
+      const { signOut } = useAccountState();
+      return <Text onPress={() => void signOut()}>Sign out</Text>;
+    }
+    await renderScreen(
+      <>
+        <CookScreen recipeId={7} />
+        <SignOut />
+      </>,
+    );
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start 12 min timer' }));
+    await fireEvent.press(screen.getByText('Sign out'));
+    await waitFor(() => expect(alarms.cancelAllScheduledNotificationsAsync).toHaveBeenCalled());
+    await waitFor(async () => expect(await AsyncStorage.getItem('eatofall.timers.v1')).toBeNull());
   });
 
   it('shows two that end together, and keeps one when the other is done', async () => {
@@ -149,7 +198,9 @@ describe('cooking timers', () => {
     await press('Start 4 min timer');
     pass(4);
     expect(await screen.findByText('Time’s up')).toBeTruthy();
+    settle();
     await press('Done with Salmon, step 1');
+    await press('Done with Broccoli, step 2'); // a double tap: it has just moved under the finger
     expect(screen.getByText('Time’s up')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Done with Broccoli, step 2' })).toBeTruthy();
   });

@@ -10,10 +10,10 @@ export interface StepTime {
   label: string;
 }
 
-const WORDS: Record<string, number> = {
-  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'half a': 0.5, 'half an': 0.5,
-}; // prettier-ignore
+const UNITS = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = 'twenty thirty forty fifty sixty ninety'.split(' ');
+const TENS_VALUE: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90 };
+const WORDS: Record<string, number> = { a: 1, an: 1, 'half a': 0.5, 'half an': 0.5 };
 const FRACTIONS: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
 
 // A regular expression, built from named parts. (?:…) groups without keeping.
@@ -34,20 +34,38 @@ const TIME = new RegExp(
 );
 const PART = new RegExp(String.raw`(${NUMBER})[\s-]*(${UNIT})\b`, 'gi');
 
-/** Words before a time that make it about storing food or repeating a job: "keeps for", "stirring every". */
-const NOT_COOKING_BEFORE =
-  /\b(?:keeps?|kept|stor(?:e|es|ed|ing)|lasts?|leftovers?|within|every|(?:eat|use|used|eaten) (?:it |them )?(?:in|within|by))\b[^.;!?]*$/i;
-/** Words after one: "2 hours ahead", "a 12 hour old dough". */
-const NOT_COOKING_AFTER = /^[\s-]*(?:old\b|ahead\b|in advance\b|earlier\b|beforehand\b)/i;
+/** Straight before a time: "stirring every 2 minutes", "eat within 2 hours". */
+const NOT_COOKING_BEFORE = /\b(?:every|within)\s*$/i;
+/** Anywhere before it in the sentence, these make it about keeping food: "keeps in the fridge for". */
+const STORING =
+  /\b(?:keeps|kept|will keep|keep (?:it |them )?(?:for|up to|refrigerated|frozen|in (?:the|an?) (?:fridge|freezer|airtight))|store[sd]?|storing|lasts|leftovers (?:will )?(?:keep|last)|(?:eat|use) (?:it |them )?(?:in|by))\b[^.;!?]*$/i;
+/** After one: "2 hours ahead", "a 12 hour old loaf", "5 minutes before the end". */
+const NOT_COOKING_AFTER = /^[\s-]*(?:old|ahead|in advance|earlier|beforehand|less|fewer|before the end)\b/i;
 const DAY = 24 * 60 * 60;
 
+/** Writes the many ways to say a number one way: "twenty-five" → "25", "between 5 and 7" → "5 to 7". */
+function inDigits(step: string): string {
+  const any = (words: string[]) => words.join('|');
+  return step
+    .replace(new RegExp(String.raw`\b(${any(TENS)})(?:[\s-](${any(UNITS.slice(0, 9))}))?\b`, 'gi'), (_, tens, one) =>
+      String(TENS_VALUE[tens.toLowerCase()] + (one ? UNITS.indexOf(one.toLowerCase()) + 1 : 0)),
+    )
+    .replace(new RegExp(String.raw`\b(${any(UNITS)})\b`, 'gi'), (word) => String(UNITS.indexOf(word.toLowerCase()) + 1))
+    .replace(/\b(\d+) and a half\b/gi, '$1½')
+    .replace(/\b(?:an?|1) (hour|minute) and a half\b/gi, '1½ $1s')
+    .replace(/\bbetween (\d+) and (\d+)\b/gi, '$1 to $2')
+    .replace(/(\d|½) (?:more|further|extra|additional) (?=hour|hr|min|sec)/gi, '$1 ');
+}
+
 /** Every time in the step you could set a timer for, in order. The same time twice is listed once. */
-export function findTimes(step: string): StepTime[] {
+export function findTimes(text: string): StepTime[] {
+  const step = inDigits(text);
   const times: StepTime[] = [];
   for (const match of step.matchAll(TIME)) {
-    const [text, bareFrom, bareTo, from, to] = match;
-    if (NOT_COOKING_BEFORE.test(step.slice(0, match.index))) continue;
-    if (NOT_COOKING_AFTER.test(step.slice(match.index + text.length))) continue;
+    const [found, bareFrom, bareTo, from, to] = match;
+    const before = step.slice(0, match.index);
+    if (NOT_COOKING_BEFORE.test(before) || STORING.test(before)) continue;
+    if (NOT_COOKING_AFTER.test(step.slice(match.index + found.length))) continue;
 
     let seconds: number;
     let upTo: number | null = null;

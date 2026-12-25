@@ -34,8 +34,13 @@ export function TimersProvider({ children }: { children: ReactNode }) {
   // Saving waits for loading, so a quick start never overwrites saved timers
   const loading = useRef<Promise<void>>(Promise.resolve());
 
+  const lastUser = useRef<string | null>(null);
+
   useEffect(() => {
     let current = true;
+    // Signed out, or someone else signed in: the last user's alarms mustn't ring
+    if (lastUser.current !== null && lastUser.current !== userId) latest.current.forEach((timer) => cancelAlarm(timer.id));
+    lastUser.current = userId;
     latest.current = [];
     setTimers([]);
     if (userId === null) return;

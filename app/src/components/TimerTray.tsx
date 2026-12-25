@@ -20,8 +20,15 @@ export function TimerTray({ recipeId, onOpen }: Props) {
   const styles = makeStyles(theme);
   const { timers, pause, resume, add, remove } = useTimers();
   const now = useNow(timers.some((timer) => timer.ends_at !== null));
-  const [openId, setOpenId] = useState<string | null>(null);
-  const active = activeTimers(timers, now);
+  /** The timer whose options are showing, and the order of the rows when they opened. */
+  const [options, setOptions] = useState<{ id: string; order: string[] } | null>(null);
+  let active = activeTimers(timers, now);
+  const openId = active.some((timer) => timer.id === options?.id) ? options!.id : null;
+  if (options && openId) {
+    // Adding time doesn't move the rows while you're tapping. They sort again when you close it.
+    const place = (timer: Timer) => (options.order.includes(timer.id) ? options.order.indexOf(timer.id) : active.length);
+    active = [...active].sort((a, b) => place(a) - place(b));
+  }
   if (active.length === 0) return null;
 
   return (
@@ -64,7 +71,7 @@ export function TimerTray({ recipeId, onOpen }: Props) {
                   icon={open ? 'chevron-down' : 'ellipsis-horizontal'}
                   label={`${open ? 'Hide' : 'Show'} options for ${timer.name}`}
                   color={theme.colors.onPrimaryContainer}
-                  onPress={() => setOpenId(open ? null : timer.id)}
+                  onPress={() => setOptions(open ? null : { id: timer.id, order: active.map((t) => t.id) })}
                 />
               </View>
               {open ? (
@@ -74,7 +81,10 @@ export function TimerTray({ recipeId, onOpen }: Props) {
                     quiet
                     label="Cancel timer"
                     accessibilityLabel={`Cancel ${timer.name}`}
-                    onPress={() => remove(timer.id)}
+                    onPress={() => {
+                      setOptions(null);
+                      remove(timer.id);
+                    }}
                   />
                 </View>
               ) : null}

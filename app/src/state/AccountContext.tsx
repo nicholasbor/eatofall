@@ -78,7 +78,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   );
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const signOut = useCallback(async () => {
-    await Promise.all([clearCachedAccount(), clearCachedPlan(), clearCooking()]).catch(() => undefined);
+    await Promise.all([clearCachedAccount(), clearCachedPlan(), clearCooking(), clearTimers()]).catch(() => undefined);
     await api.signOut();
   }, []);
 

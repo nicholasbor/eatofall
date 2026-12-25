@@ -10,7 +10,7 @@ import { TextField } from './TextField';
 interface Props {
   /** Whose time it is, for screen readers. */
   name: string;
-  onAdd: (minutes: number) => void;
+  onAdd: (minutes: number) => unknown;
   /** Grey-green buttons, where the background is already mint. */
   quiet?: boolean;
 }

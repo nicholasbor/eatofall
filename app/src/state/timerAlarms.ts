@@ -1,8 +1,10 @@
 // Asks Android to go off when each timer ends, even if the app is closed.
 // The only file that uses expo-notifications.
 //
-// - App open: Android plays the sound, and the app shows "Time's up" itself.
-// - App closed or phone locked: Android shows a notification with the sound.
+// Notifications allowed: Android shows a notification with the sound, at the
+// phone's alarm volume. With the app open, "Time's up" shows as well.
+// Refused: Android only plays the sound, only while the app is open, and at
+// the ring volume, so a phone on silent stays silent. The app vibrates itself.
 
 import * as Notifications from 'expo-notifications';
 
@@ -19,13 +21,12 @@ export const VIBRATION = [0, 500, 250, 500, 250, 500];
 /** Runs once, when the app starts. */
 export function setUpAlarms(): void {
   Notifications.setNotificationHandler({
-    // While the app is open: just the sound. The app shows the message.
-    handleNotification: async () => ({
-      shouldShowBanner: false,
-      shouldShowList: false,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
+    // Asked each time an alarm goes off while the app is open. With both
+    // "show" answers false, Android skips the notification and plays the sound.
+    handleNotification: async () => {
+      const allowed = await notificationsAllowed().catch(() => false);
+      return { shouldShowBanner: allowed, shouldShowList: allowed, shouldPlaySound: true, shouldSetBadge: false };
+    },
   });
   inOrder(() =>
     Notifications.setNotificationChannelAsync(CHANNEL, {

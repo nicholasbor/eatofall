@@ -1,16 +1,16 @@
 import {
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
-} from '@expo-google-fonts/plus-jakarta-sans';
+  SchibstedGrotesk_400Regular,
+  SchibstedGrotesk_500Medium,
+  SchibstedGrotesk_600SemiBold,
+  SchibstedGrotesk_700Bold,
+} from '@expo-google-fonts/schibsted-grotesk';
 
 import { fonts } from './tokens';
 
 /** The font files to load at start-up, keyed by the names in `fonts`. */
 export const fontAssets = {
-  [fonts.regular]: PlusJakartaSans_400Regular,
-  [fonts.medium]: PlusJakartaSans_500Medium,
-  [fonts.semiBold]: PlusJakartaSans_600SemiBold,
-  [fonts.bold]: PlusJakartaSans_700Bold,
+  [fonts.regular]: SchibstedGrotesk_400Regular,
+  [fonts.medium]: SchibstedGrotesk_500Medium,
+  [fonts.semiBold]: SchibstedGrotesk_600SemiBold,
+  [fonts.bold]: SchibstedGrotesk_700Bold,
 };

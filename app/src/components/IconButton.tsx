@@ -11,13 +11,15 @@ interface Props {
   /** For on/off buttons such as Like. */
   selected?: boolean;
   disabled?: boolean;
+  /** For buttons on a coloured background. */
+  color?: string;
 }
 
 /** A 48dp icon button. */
-export function IconButton({ icon, label, onPress, selected, disabled }: Props) {
+export function IconButton({ icon, label, onPress, selected, disabled, color: ownColor }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const color = selected ? theme.colors.primary : theme.colors.onSurfaceMuted;
+  const color = ownColor ?? (selected ? theme.colors.primary : theme.colors.onSurfaceMuted);
   return (
     <Pressable
       onPress={onPress}

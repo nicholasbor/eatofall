@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { Text } from 'react-native';
 
@@ -15,6 +16,7 @@ import { BatchCookScreen } from './BatchCookScreen';
 import { BatchesScreen } from './BatchesScreen';
 import { PantryScreen } from './PantryScreen';
 import { PreferencesScreen } from './PreferencesScreen';
+import { CookScreen } from './CookScreen';
 import { RecipeScreen } from './RecipeScreen';
 import { SavedScreen } from './SavedScreen';
 import { SettingsScreen } from './SettingsScreen';
@@ -110,9 +112,42 @@ describe('Today', () => {
     expect(await screen.findByText('2,520')).toBeTruthy();
     await fireEvent.press(await screen.findByText('Generate today’s meals'));
     expect(await screen.findByText('Banana porridge')).toBeTruthy();
-    expect(screen.getByText('Breakfast')).toBeTruthy();
+    expect(screen.getByText('Breakfast · 10 min')).toBeTruthy();
+    expect(screen.getByText('2,500')).toBeTruthy();
+    expect(screen.getByText('of 2,520 kcal planned')).toBeTruthy();
+    expect(screen.getByLabelText('Protein, 149 of 150 grams planned')).toBeTruthy();
+    expect(screen.getByLabelText('Calories by meal: Breakfast 520')).toBeTruthy();
     expect(screen.getByText('Milk (contains lactose)')).toBeTruthy();
     expect(screen.getByText('Plan different meals')).toBeTruthy();
+  });
+
+  it('keeps the planning choices behind a button once there are meals', async () => {
+    mock.getMealPlan.mockResolvedValue(PLAN);
+    mock.generateMeals.mockResolvedValue({ plan_id: 2, flags: [] });
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Plan different meals'));
+    await fireEvent.press(screen.getByText('Keep today’s meals'));
+    expect(screen.queryByText('Cook with')).toBeNull();
+    await fireEvent.press(screen.getByText('Plan different meals'));
+    await fireEvent.press(screen.getByText('Any ingredients'));
+    expect(mock.generateMeals).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Generate new meals'));
+    expect(mock.generateMeals.mock.calls[0][1].source).toBe('any');
+    expect(await screen.findByText('Plan different meals')).toBeTruthy();
+    expect(screen.queryByText('Cook with')).toBeNull(); // closed again
+    expect(screen.getByText('Swaps use any ingredients.')).toBeTruthy();
+  });
+
+  it('names every meal and snack, and still shows their numbers when the goal is unsafe', async () => {
+    const snack = (position: number) => ({ slot: 'snack' as const, position, recipe: { ...RECIPE, name: `Bite ${position}` } });
+    mock.getMealPlan.mockResolvedValue({ ...PLAN, meals: [...PLAN.meals, snack(1), snack(2)] });
+    const past = { type: 'lose_fat' as const, goal_weight_kg: 60, goal_date: addDays(PLAN.plan_date, 1) };
+    await renderScreen(<TodayScreen />, { ...ACCOUNT, profile: { ...PROFILE, goal: past } });
+    expect(await screen.findByText('Snack 2 · 10 min')).toBeTruthy();
+    expect(screen.getByLabelText('Calories by meal: Breakfast 520, Snack 1 520, Snack 2 520')).toBeTruthy();
+    expect(screen.getByText('Your goal needs an update')).toBeTruthy();
+    expect(screen.getByText('kcal planned')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Swap/ })).toBeNull();
   });
 
   it('keeps today’s meals when planning different ones fails', async () => {
@@ -120,6 +155,7 @@ describe('Today', () => {
     mock.generateMeals.mockRejectedValue(new api.ApiError('rate_limited', 'You’ve reached today’s limit.'));
     await renderScreen(<TodayScreen />);
     await fireEvent.press(await screen.findByText('Plan different meals'));
+    await fireEvent.press(screen.getByText('Generate new meals'));
     expect(await screen.findByText('You’ve reached today’s limit.')).toBeTruthy();
     expect(screen.getByText('Banana porridge')).toBeTruthy();
   });
@@ -317,7 +353,7 @@ describe('Recipe', () => {
   it('scales ingredients with the servings, but not the nutrition', async () => {
     mock.getRecipe.mockResolvedValue(RECIPE);
     await renderScreen(<RecipeScreen recipeId={7} />);
-    expect(await screen.findByText('80 g')).toBeTruthy();
+    expect(await screen.findByLabelText('Rolled oats, 80 g')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('More servings'));
     expect(screen.getByText('2 servings')).toBeTruthy();
     expect(screen.getByText('160 g')).toBeTruthy();
@@ -554,5 +590,132 @@ describe('Batch cooking', () => {
     await fireEvent.press(await screen.findByText('Batch-friendly'));
     await fireEvent.press(screen.getByText('Generate today’s meals'));
     expect(mock.generateMeals.mock.calls[0][1].batch_friendly).toBe(true);
+  });
+});
+
+describe('cooking', () => {
+  const tick = (name: string) => fireEvent.press(screen.getByRole('checkbox', { name }));
+  const ticked = (name: string) => screen.getByRole('checkbox', { name }).props.accessibilityState.checked;
+
+  beforeEach(() => {
+    mock.getRecipe.mockResolvedValue(RECIPE);
+  });
+
+  /** Opens the recipe and taps Start cooking, which saves where you're up to. */
+  async function startCooking() {
+    const recipe = await renderScreen(<RecipeScreen recipeId={7} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start cooking' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/cook/[id]', params: { id: '7' } });
+    await recipe.unmount();
+  }
+
+  it('ticks ingredients off and remembers them, without touching the pantry', async () => {
+    const first = await renderScreen(<RecipeScreen recipeId={7} />);
+    expect(await screen.findByText('0 of 2 ready')).toBeTruthy();
+    expect(screen.getByText('2 ingredients aren’t ticked yet.')).toBeTruthy();
+    await tick('Rolled oats, 80 g');
+    expect(ticked('Rolled oats, 80 g')).toBe(true);
+    expect(screen.getByText('1 of 2 ready')).toBeTruthy();
+    await first.unmount();
+
+    await renderScreen(<RecipeScreen recipeId={7} />);
+    expect(await screen.findByText('1 of 2 ready')).toBeTruthy();
+    await tick('Banana, 100 g');
+    expect(screen.getByText('All 2 ready')).toBeTruthy();
+    expect(screen.queryByText(/ticked yet/)).toBeNull();
+    expect(mock.addPantryItem).not.toHaveBeenCalled();
+    expect(mock.removePantryItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps ticks for one user only', async () => {
+    const all = { userId: 'user-2', recipes: { 7: { have: [1], session: null, changed_at: 1 } } };
+    await AsyncStorage.setItem('eatofall.cooking.v1', JSON.stringify(all));
+    await renderScreen(<RecipeScreen recipeId={7} />);
+    expect(await screen.findByText('0 of 2 ready')).toBeTruthy();
+  });
+
+  it('goes through the steps with the amounts for each', async () => {
+    await startCooking();
+    await renderScreen(<CookScreen recipeId={7} />);
+    expect(await screen.findByText('Simmer the oats')).toBeTruthy();
+    expect(screen.getByText('For this step')).toBeTruthy();
+    expect(screen.getByText('80 g')).toBeTruthy();
+    expect(screen.queryByText('Banana')).toBeNull();
+    await fireEvent.press(screen.getByText('Next step'));
+    expect(screen.getByText('Top with banana')).toBeTruthy();
+    expect(screen.getByText('100 g')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Back'));
+    expect(screen.getByText('Simmer the oats')).toBeTruthy();
+    expect(useKeepAwake).toHaveBeenCalled();
+  });
+
+  it('hides the ingredients box when a step names none', async () => {
+    mock.getRecipe.mockResolvedValue({ ...RECIPE, steps: ['Preheat the oven', 'Serve'] });
+    await startCooking();
+    await renderScreen(<CookScreen recipeId={7} />);
+    expect(await screen.findByText('Preheat the oven')).toBeTruthy();
+    expect(screen.queryByText('For this step')).toBeNull();
+  });
+
+  it('jumps to a step from the full list', async () => {
+    await startCooking();
+    await renderScreen(<CookScreen recipeId={7} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Step 1 of 2. See all steps' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Step 2. Top with banana' }));
+    expect(screen.getByText('Finish cooking')).toBeTruthy();
+    expect(screen.queryByText('Simmer the oats')).toBeNull();
+  });
+
+  it('resumes at the same step and servings, with no internet, and can start again', async () => {
+    await startCooking();
+    const cook = await renderScreen(<CookScreen recipeId={7} />);
+    await fireEvent.press(await screen.findByText('Next step'));
+    await cook.unmount();
+
+    mock.getRecipe.mockRejectedValue(new api.ApiError('network', 'Can’t reach EATOFALL.'));
+    const recipe = await renderScreen(<RecipeScreen recipeId={7} />);
+    await fireEvent.press(await screen.findByLabelText('More servings'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Resume cooking, step 2' }));
+    await recipe.unmount();
+    const again = await renderScreen(<CookScreen recipeId={7} />);
+    expect(await screen.findByText('Top with banana')).toBeTruthy();
+    expect(screen.getByText('200 g')).toBeTruthy();
+    await again.unmount();
+
+    const reset = await renderScreen(<RecipeScreen recipeId={7} />);
+    await fireEvent.press(await screen.findByText('Start again from step 1'));
+    await reset.unmount();
+    await renderScreen(<CookScreen recipeId={7} />);
+    expect(await screen.findByText('Simmer the oats')).toBeTruthy();
+  });
+
+  it('uses the servings it is opened with, not those of an old cook', async () => {
+    await startCooking();
+    await renderScreen(<RecipeScreen recipeId={7} initialServings={4} />);
+    expect(await screen.findByText('4 servings')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Resume cooking, step 1' }));
+    await renderScreen(<CookScreen recipeId={7} />);
+    expect(await screen.findByText('320 g')).toBeTruthy();
+  });
+
+  it('clears the ticks and the step when you finish', async () => {
+    const recipe = await renderScreen(<RecipeScreen recipeId={7} />);
+    await screen.findByText('0 of 2 ready');
+    await tick('Rolled oats, 80 g');
+    await recipe.unmount();
+    await startCooking();
+    const cook = await renderScreen(<CookScreen recipeId={7} />);
+    await fireEvent.press(await screen.findByText('Next step'));
+    await fireEvent.press(screen.getByText('Finish cooking')); // a double tap on Next
+    expect(router.dismissAll).not.toHaveBeenCalled();
+    const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+    await fireEvent.press(screen.getByText('Finish cooking'));
+    later.mockRestore();
+    expect(router.dismissAll).toHaveBeenCalled();
+    await cook.unmount();
+
+    await renderScreen(<RecipeScreen recipeId={7} />);
+    expect(await screen.findByText('0 of 2 ready')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Start cooking' })).toBeTruthy();
   });
 });

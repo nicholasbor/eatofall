@@ -6,10 +6,18 @@ interface Props {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Taller, with bigger text: for hands that are busy cooking. */
+  large?: boolean;
+  /** Less padding, for several short buttons in a row. */
+  tight?: boolean;
+  /** For screen readers, when the words need more around them. */
+  accessibilityLabel?: string;
+  /** Grey-green instead of mint, where the screen already has plenty of colour. */
+  quiet?: boolean;
 }
 
-/** A quieter action than the PrimaryButton (DESIGN.md: tonal, Slate Mist). */
-export function SecondaryButton({ label, onPress, disabled }: Props) {
+/** A quieter action than the PrimaryButton (DESIGN.md: tonal). */
+export function SecondaryButton({ label, onPress, disabled, quiet, large, tight, accessibilityLabel }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   return (
@@ -17,11 +25,12 @@ export function SecondaryButton({ label, onPress, disabled }: Props) {
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled }}
       android_ripple={{ color: theme.colors.primary }}
-      style={[styles.button, disabled && styles.disabled]}
+      style={[styles.button, large && styles.large, tight && styles.tight, quiet && styles.quiet, disabled && styles.disabled]}
     >
-      <Text style={[styles.label, disabled && styles.labelDisabled]}>{label}</Text>
+      <Text style={[styles.label, large && styles.labelLarge, quiet && styles.labelQuiet, disabled && styles.labelDisabled]}>{label}</Text>
     </Pressable>
   );
 }
@@ -37,8 +46,13 @@ function makeStyles({ colors, typography, spacing, radius, touchTarget }: Theme)
       backgroundColor: colors.primaryContainer,
       overflow: 'hidden',
     },
+    quiet: { backgroundColor: colors.surfaceVariant },
+    tight: { paddingHorizontal: spacing.sm },
+    large: { minHeight: touchTarget + spacing.lg },
     disabled: { backgroundColor: colors.surfaceVariant },
     label: { ...typography.label, color: colors.onPrimaryContainer },
+    labelQuiet: { color: colors.primary },
+    labelLarge: { ...typography.titleSmall },
     labelDisabled: { color: colors.onSurfaceMuted },
   });
 }

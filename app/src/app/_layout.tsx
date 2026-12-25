@@ -11,9 +11,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Notice } from '../components/Notice';
 import { SecondaryButton } from '../components/SecondaryButton';
+import { TimesUp } from '../components/TimesUp';
 import { AccountProvider, useAccountState } from '../state/AccountContext';
+import { setUpAlarms } from '../state/timerAlarms';
+import { TimersProvider } from '../state/TimersContext';
 import { fontAssets, useTheme, type Theme } from '../theme';
 import { restoreThemePreference } from '../theme/useThemePreference';
+
+setUpAlarms();
 
 export default function RootLayout() {
   const theme = useTheme();
@@ -26,10 +31,14 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      {/* Wait for Plus Jakarta Sans, so text never flashes in the system font. */}
+      {/* Wait for Schibsted Grotesk, so text never flashes in the system font. */}
       {fontsLoaded ? (
         <AccountProvider>
-          <Screens />
+          <TimersProvider>
+            <Screens />
+            {/* Above every screen, wherever you are when a timer ends */}
+            <TimesUp />
+          </TimersProvider>
         </AccountProvider>
       ) : (
         <View style={makeStyles(theme).centre} />
@@ -76,6 +85,7 @@ function Screens() {
         <Stack.Screen name="about" />
         <Stack.Screen name="scan" />
         <Stack.Screen name="recipe/[id]" />
+        <Stack.Screen name="cook/[id]" />
         <Stack.Screen name="batch/[id]" />
         <Stack.Screen name="batches" />
       </Stack.Protected>

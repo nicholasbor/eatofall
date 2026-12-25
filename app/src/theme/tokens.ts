@@ -2,10 +2,9 @@
  * EATOFALL design tokens: the one place to change colours, fonts, spacing,
  * corner radii and motion. DESIGN.md (repo root) describes how to use them.
  *
- * Palette: "Slate & sage" (chosen 11 Dec 2026). Alternatives to try later are
- * listed in DESIGN.md. To try one, replace the hex values in `lightColors`
- * and `darkColors` below; screens read colours by role, so nothing else
- * should need to change.
+ * Palette: "Day bar" greens and wattle yellow (chosen 25 Dec 2026, replacing
+ * "Slate & sage"). Screens read colours by role, so trying another palette
+ * only means replacing the hex values in `lightColors` and `darkColors`.
  *
  * Every text/background pair here is checked for WCAG AA contrast in
  * contrast.test.ts, so a palette swap that hurts readability fails the tests.
@@ -26,14 +25,19 @@ export type ColorScheme = {
   /** Hairlines and input borders. Decorative only, never the sole signal. */
   outline: string;
 
-  /** Slate blue: the one main action per screen, selected states, links. */
+  /** Bottle green: the one main action per screen, selected states, links. */
   primary: string;
   onPrimary: string;
-  /** Soft slate tint for selected chips and highlighted rows. */
+  /** Soft green tint for selected chips and highlighted rows. */
   primaryContainer: string;
   onPrimaryContainer: string;
+  /** The block of colour behind a recipe's name. Dark mode keeps it dark, so it never glares. */
+  header: string;
+  onHeader: string;
+  /** Dims the screen behind "Time's up". */
+  scrim: string;
 
-  /** Sage: positive highlights (on target, saved, done). A fill, not a text colour. */
+  /** Leaf green: positive highlights (on target, saved, done). A fill, not a text colour. */
   accent: string;
   onAccent: string;
   accentContainer: string;
@@ -47,70 +51,92 @@ export type ColorScheme = {
   protein: string;
   carbs: string;
   fat: string;
+
+  /** Each meal's part of the day bar. Fills only, always beside the meal's name. */
+  mealBreakfast: string;
+  mealLunch: string;
+  mealDinner: string;
+  mealSnack: string;
 };
 
 export const lightColors: ColorScheme = {
-  background: '#F7F5F1', // warm off-white
-  onBackground: '#1E2A35', // slate ink, not pure black
-  surface: '#FFFFFF',
-  surfaceVariant: '#EDEAE4',
-  onSurfaceMuted: '#55616E',
-  outline: '#C6CCD2',
+  background: '#FBFCFA', // white with a hint of green
+  onBackground: '#17231D', // green-black ink, not pure black
+  surface: '#F1F5F1',
+  surfaceVariant: '#E4EAE5',
+  onSurfaceMuted: '#55635B',
+  outline: '#D5DCD6',
 
-  primary: '#4A6580', // slate blue
+  primary: '#22624A', // bottle green
   onPrimary: '#FFFFFF',
-  primaryContainer: '#DCE5EE',
-  onPrimaryContainer: '#1F3347',
+  primaryContainer: '#C6E2D2',
+  onPrimaryContainer: '#143D2C',
+  header: '#22624A',
+  onHeader: '#FFFFFF',
+  scrim: 'rgba(18, 24, 21, 0.6)',
 
-  accent: '#8FAE9A', // sage
-  onAccent: '#1A2B20',
-  accentContainer: '#DFEAE2',
-  onAccentContainer: '#25392C',
+  accent: '#7DB592', // leaf green
+  onAccent: '#0F2A1C',
+  accentContainer: '#D8EBDF',
+  onAccentContainer: '#1B4030',
 
   error: '#B3261E',
   onError: '#FFFFFF',
 
-  protein: '#A65A47', // muted terracotta
-  carbs: '#8A6820', // muted wheat
-  fat: '#72619A', // muted plum
+  protein: '#A04E3B', // terracotta
+  carbs: '#7F5F16', // wheat
+  fat: '#665491', // plum
+
+  mealBreakfast: '#F0C95A', // wattle
+  mealLunch: '#7DB592',
+  mealDinner: '#22624A',
+  mealSnack: '#C9D8A4',
 };
 
 export const darkColors: ColorScheme = {
-  background: '#131A21', // deep blue-grey, not pure black
-  onBackground: '#E6EAEE',
-  surface: '#1B242D',
-  surfaceVariant: '#26313B',
-  onSurfaceMuted: '#A5B0BB',
-  outline: '#3D4955',
+  background: '#121815', // deep green-grey, not pure black
+  onBackground: '#E8EEEA',
+  surface: '#1A221D',
+  surfaceVariant: '#26302A',
+  onSurfaceMuted: '#A3B1A9',
+  outline: '#313B35',
 
-  primary: '#A9C2DA',
-  onPrimary: '#132A3F',
-  primaryContainer: '#324A61',
-  onPrimaryContainer: '#D6E3F0',
+  primary: '#8ECFAF',
+  onPrimary: '#0B3021',
+  primaryContainer: '#2A5542',
+  onPrimaryContainer: '#D3EFDF',
+  header: '#1F4636',
+  onHeader: '#E3F4EA',
+  scrim: 'rgba(0, 0, 0, 0.7)',
 
-  accent: '#A7C4B0',
-  onAccent: '#15261B',
-  accentContainer: '#2E4336',
-  onAccentContainer: '#D3E6D8',
+  accent: '#A5E0C3',
+  onAccent: '#0B3021',
+  accentContainer: '#234534',
+  onAccentContainer: '#D3EFDF',
 
   error: '#F2B8B5',
   onError: '#601410',
 
-  protein: '#E3A493',
+  protein: '#E7A493',
   carbs: '#DDBF7E',
-  fat: '#BBAAD8',
+  fat: '#BDADDC',
+
+  mealBreakfast: '#E0BC55',
+  mealLunch: '#5D9474',
+  mealDinner: '#A5E0C3',
+  mealSnack: '#8C9C64',
 };
 
 /**
- * Plus Jakarta Sans. On Android each weight is a separate font file, so pick
+ * Schibsted Grotesk. On Android each weight is a separate font file, so pick
  * the weight through `fontFamily` (e.g. fonts.semiBold), not `fontWeight`.
  * The names match the keys loaded in fonts.ts.
  */
 export const fonts = {
-  regular: 'PlusJakartaSans_400Regular',
-  medium: 'PlusJakartaSans_500Medium',
-  semiBold: 'PlusJakartaSans_600SemiBold',
-  bold: 'PlusJakartaSans_700Bold',
+  regular: 'SchibstedGrotesk_400Regular',
+  medium: 'SchibstedGrotesk_500Medium',
+  semiBold: 'SchibstedGrotesk_600SemiBold',
+  bold: 'SchibstedGrotesk_700Bold',
 } as const;
 
 export type TextStyleToken = {
@@ -119,19 +145,22 @@ export type TextStyleToken = {
   fontSize: number;
   lineHeight: number;
   letterSpacing?: number;
-  /** Lines numbers up in columns so totals don't jiggle as they change. */
-  fontVariant?: ['tabular-nums'];
 };
 
 /**
  * Type scale, mapped to Material 3 roles. Body text starts at 16 and nothing
- * goes below 12, for readability.
+ * goes below 12, for readability. No tabular figures: in this font they also
+ * widen commas and full stops, so "2,108" would read "2 , 108".
  */
 export const typography = {
-  /** The big calorie number on the daily target. Numbers only. */
-  display: { fontFamily: fonts.bold, fontSize: 48, lineHeight: 56, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  /** The day's calories on Today. Numbers only, one per screen. */
+  hero: { fontFamily: fonts.bold, fontSize: 64, lineHeight: 68, letterSpacing: -2.5 },
+  /** Big calorie numbers elsewhere. Numbers only. */
+  display: { fontFamily: fonts.bold, fontSize: 48, lineHeight: 56, letterSpacing: -1.5 },
   /** Screen titles. */
-  headline: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 36, letterSpacing: -0.25 },
+  headline: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.8 },
+  /** One cooking step at a time: read from the bench, at arm's length. */
+  instruction: { fontFamily: fonts.medium, fontSize: 28, lineHeight: 38, letterSpacing: -0.3 },
   /** Section and card titles. */
   title: { fontFamily: fonts.semiBold, fontSize: 20, lineHeight: 28 },
   /** Meal names, list item titles. */
@@ -143,7 +172,7 @@ export const typography = {
   /** Buttons, tabs, chips. */
   label: { fontFamily: fonts.semiBold, fontSize: 14, lineHeight: 20, letterSpacing: 0.1 },
   /** Macro grams, units, timestamps. */
-  caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0.2, fontVariant: ['tabular-nums'] },
+  caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0.2 },
 } satisfies Record<string, TextStyleToken>;
 
 /** Spacing in dp, on a 4dp grid. */
@@ -159,10 +188,11 @@ export const spacing = {
 
 /** Corner radii in dp. */
 export const radius = {
+  xs: 4, // day bar segments, swatches
   sm: 8, // chips, inputs
-  md: 12, // buttons
+  md: 8, // buttons
   lg: 16, // cards
-  xl: 24, // bottom sheets
+  xl: 24, // bottom sheets, the recipe header
   full: 999, // pills, avatars, progress ends
 } as const;
 

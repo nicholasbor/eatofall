@@ -254,7 +254,7 @@ export function ProfileScreen() {
       {!parsed.ok ? (
         <Text style={styles.body}>{missingFieldsMessage(parsed.fields)}</Text>
       ) : result && !result.ok ? (
-        // The Calm Block Rule (DESIGN.md): the block in plain ink, the safe option in sage.
+        // The Calm Block Rule (DESIGN.md): the block in plain ink, the safe option in soft green.
         <>
           <View style={styles.card} accessibilityLiveRegion="polite">
             <Text style={styles.title}>This goal can’t be saved yet</Text>

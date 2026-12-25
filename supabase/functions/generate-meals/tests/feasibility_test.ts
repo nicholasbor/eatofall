@@ -8,7 +8,7 @@ const TARGET = { kcal: 2000, protein_g: 150, fat_g: 60, carbs_g: 215 };
 const pantry = (...names: string[]): Ingredient[] => names.map((name) => ({ name, food: FOODS[name], basic: false }));
 const add = (names: string[], prefs: Preferences = NO_PREFS): string => {
   const r = checkFeasible(pantry(...names), TARGET, 3, prefs);
-  return r.ok ? "" : r.add;
+  return r.ok ? "" : r.add ?? "";
 };
 
 Deno.test("a pantry with protein, fat and carbs can work", () => {

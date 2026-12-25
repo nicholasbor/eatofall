@@ -259,9 +259,19 @@ export interface MealWishes {
 /** The backend refuses longer ideas (generate-meals/request.ts). */
 export const MAX_IDEAS_LENGTH = 200;
 
-/** Writes a new day of meals. Slow: the AI usually takes 10 to 40 seconds. */
-export const generateMeals = (plan_date: IsoDate, wishes: MealWishes) =>
-  call<{ plan_id: number; flags: Flag[] }>('POST', '/generate-meals', { plan_date, ...wishes }, 150_000);
+/** One meal to replace, in the plan the user is looking at. */
+export interface MealSwap {
+  plan_id: number;
+  slot: Slot;
+  position: number;
+}
+
+/**
+ * Writes a new day of meals, or with `swap`, one new meal while the others
+ * stay as they are. Slow: the AI usually takes 10 to 40 seconds.
+ */
+export const generateMeals = (plan_date: IsoDate, wishes: MealWishes, swap?: MealSwap) =>
+  call<{ plan_id: number; flags: Flag[] }>('POST', '/generate-meals', { plan_date, ...wishes, swap }, 150_000);
 
 export const getSavedRecipes = () => call<Recipe[]>('GET', '/app-api/recipes');
 

@@ -26,6 +26,12 @@ export const GenerateMealsBody = z.object({
   plan_date: z.iso.date(),
   source: Source.default("pantry"),
   ideas: Ideas.default(""),
+  /** Replace only this meal of the day's plan, and keep the others as they are. */
+  swap: z.object({
+    plan_id: z.number().int().positive(),
+    slot: z.enum(["breakfast", "lunch", "dinner", "snack"]),
+    position: z.number().int().min(1).max(9),
+  }).optional(),
 });
 
 /** The lowest floor in docs/calorie-logic.md (1,200 kcal). */

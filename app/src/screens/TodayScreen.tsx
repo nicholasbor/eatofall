@@ -2,11 +2,11 @@
 // the choices and button that generate them.
 
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../api';
-import type { Flag, MealPlan, MealSource } from '../api';
+import type { Flag, MealPlan, MealSource, Slot } from '../api';
 import { Card } from '../components/Card';
 import { ChipGroup, type ChipOption } from '../components/ChipGroup';
 import { GoalEndCard } from '../components/GoalEndCard';
@@ -37,7 +37,12 @@ const SOURCES: ChipOption<MealSource>[] = [
 interface Problem {
   kind: 'error' | 'offline' | 'pantry_short';
   message: string;
+  /** The meal that couldn't be swapped, so the message can sit under it. */
+  meal?: string;
 }
+
+/** Names one meal of the day: "snack 2". */
+const mealKey = (meal: { slot: Slot; position: number }) => `${meal.slot} ${meal.position}`;
 
 export function TodayScreen() {
   const theme = useTheme();
@@ -50,7 +55,8 @@ export function TodayScreen() {
   const [pantrySize, setPantrySize] = useState<number | null>(null);
   const [flags, setFlags] = useState<Flag[]>([]);
   const [error, setError] = useState<Problem | null>(null);
-  const [generating, setGenerating] = useState(false);
+  // What is being planned: the whole day, or the key of the meal being swapped
+  const [planning, setPlanning] = useState<'day' | string | null>(null);
   // The connection dropped while planning, and we're looking for the saved plan
   const [checking, setChecking] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,19 +105,22 @@ export function TodayScreen() {
     setRefreshing(false);
   }
 
-  async function onGenerate() {
+  /** Plans the whole day, or finds a replacement for one meal of it. */
+  async function onGenerate(meal?: { slot: Slot; position: number }) {
     const started = Date.now();
-    setGenerating(true);
+    const key = meal && mealKey(meal);
+    setPlanning(key ?? 'day');
     setError(null);
     setFlags([]);
     try {
-      const result = await api.generateMeals(today, { source, ideas: ideas.trim() });
+      const swap = meal && plan ? { plan_id: plan.plan_id, slot: meal.slot, position: meal.position } : undefined;
+      const result = await api.generateMeals(today, { source, ideas: ideas.trim() }, swap);
       setFlags(result.flags);
       showPlan(await api.getMealPlan(today));
     } catch (e) {
       const problem = e instanceof api.ApiError ? e : null;
       if (problem?.code === 'network') {
-        await onDropped(started);
+        await onDropped(started, key);
         return;
       }
       setFlags(problem?.flags ?? []);
@@ -119,14 +128,15 @@ export function TodayScreen() {
       setError({
         kind: problem?.code === 'pantry_short' && source === 'pantry' ? 'pantry_short' : 'error',
         message: messageFrom(e),
+        meal: key,
       });
     } finally {
-      setGenerating(false);
+      setPlanning(null);
     }
   }
 
   /** The backend may have finished without us, so look before calling it a failure. */
-  async function onDropped(started: number) {
+  async function onDropped(started: number, meal?: string) {
     setChecking(true);
     const check = await findSavedPlan(() => api.getMealPlan(today), {
       previousId: plan?.plan_id ?? null,
@@ -137,9 +147,9 @@ export function TodayScreen() {
     else {
       const message =
         check.status === 'unknown'
-          ? 'You’re offline, so we can’t tell if your meals were planned. When you’re back online, pull down to refresh before planning again.'
-          : 'The connection dropped before your meals were ready. Please try again.';
-      setError({ kind: 'error', message });
+          ? 'You’re offline, so we can’t tell if the new meals were saved. When you’re back online, pull down to refresh before planning again.'
+          : 'The connection dropped before the new meals were ready. Please try again.';
+      setError({ kind: 'error', message, meal });
     }
   }
 
@@ -179,11 +189,17 @@ export function TodayScreen() {
             Today’s meals
           </Text>
           {plannedFor.meals.map((meal) => (
-            <RecipeRow
-              key={`${meal.slot} ${meal.position}`}
-              recipe={meal.recipe}
-              label={slotLabel(meal.slot, meal.position, snackCount)}
-            />
+            // A Fragment groups the row and its message without adding a box around them
+            <Fragment key={mealKey(meal)}>
+              <RecipeRow
+                recipe={meal.recipe}
+                label={slotLabel(meal.slot, meal.position, snackCount)}
+                onSwap={target?.ok ? () => void onGenerate(meal) : undefined}
+                swapping={planning === mealKey(meal)}
+                swapDisabled={planning !== null}
+              />
+              {error?.meal === mealKey(meal) ? <ProblemNotice problem={error} /> : null}
+            </Fragment>
           ))}
           <View style={styles.total}>
             <Text style={styles.titleSmall}>Total {formatKcal(plannedFor.totals.kcal)} kcal</Text>
@@ -208,19 +224,17 @@ export function TodayScreen() {
         </View>
       ) : null}
 
-      {error?.kind === 'pantry_short' ? (
-        <Notice text={error.message} actionLabel="Add food to your pantry" onAction={() => router.navigate('/pantry')} />
-      ) : error?.kind === 'error' ? (
-        <Notice kind="error" text={error.message} />
-      ) : null}
+      {error && error.kind !== 'offline' && !error.meal ? <ProblemNotice problem={error} /> : null}
 
-      {generating ? (
+      {planning ? (
         <View style={styles.working} accessibilityLiveRegion="polite">
           <ActivityIndicator color={theme.colors.primary} />
           <Text style={styles.workingText}>
             {checking
               ? 'The connection dropped. Checking if your meals were saved.'
-              : 'Planning your meals. This can take up to a minute.'}
+              : planning !== 'day'
+                ? 'Finding a different meal. The others stay as they are.'
+                : 'Planning your meals. This can take up to a minute.'}
           </Text>
         </View>
       ) : plan === undefined ? (
@@ -246,6 +260,7 @@ export function TodayScreen() {
                   Uses common supermarket ingredients, so you may need to shop. Your food preferences still apply.
                 </Text>
               ) : null}
+              {plannedFor ? <Text style={styles.muted}>Swapping a meal uses these choices too.</Text> : null}
               <TextField
                 label="What do you feel like? (optional)"
                 value={ideas}
@@ -255,15 +270,27 @@ export function TodayScreen() {
                 inputProps={{ returnKeyType: 'done' }}
               />
               {plannedFor ? (
-                <SecondaryButton label="Plan different meals" onPress={onGenerate} disabled={!target?.ok} />
+                <SecondaryButton label="Plan different meals" onPress={() => void onGenerate()} disabled={!target?.ok} />
               ) : (
-                <PrimaryButton label="Generate today’s meals" onPress={onGenerate} disabled={!target?.ok} />
+                <PrimaryButton label="Generate today’s meals" onPress={() => void onGenerate()} disabled={!target?.ok} />
               )}
             </>
           )}
         </View>
       )}
     </Screen>
+  );
+}
+
+function ProblemNotice({ problem }: { problem: Problem }) {
+  return problem.kind === 'pantry_short' ? (
+    <Notice
+      text={problem.message}
+      actionLabel="Add food to your pantry"
+      onAction={() => router.navigate('/pantry')}
+    />
+  ) : (
+    <Notice kind="error" text={problem.message} />
   );
 }
 

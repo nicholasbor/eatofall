@@ -41,4 +41,6 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [ ] Try it on a phone with Expo Go
   - [ ] Build the signed APK and install it on both phones (`docs/build-apk.md`)
 - [ ] **V2:** batch cooking, swap one meal, weight log
+  - [x] Swap one meal: Swap button on Today, `swap` in `POST /generate-meals`, migration `20261225100000_swap_meal.sql`
+  - [ ] Run that migration, then deploy `generate-meals`
 - [ ] **Later — Migrate backend:** FastAPI + Postgres on a Lightsail server, same endpoints, app points to the new URL

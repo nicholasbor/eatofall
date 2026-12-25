@@ -14,6 +14,8 @@ import {
   failGeneration,
   loadAccount,
   loadFoods,
+  loadFoodsById,
+  loadPlan,
   loadRecentMeals,
   loadReusable,
   matchFoods,
@@ -21,6 +23,7 @@ import {
   startGeneration,
 } from "./db.ts";
 import { buildInput, type PantryItem } from "./input.ts";
+import { keptExclusion, type KeptMeal, splitForSwap } from "./kept.ts";
 import { planDay, prepareDay } from "./plan.ts";
 import { GenerateMealsBody } from "./request.ts";
 
@@ -50,13 +53,14 @@ Deno.serve(
         issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       }, 400);
     }
-    const { plan_date, source, ideas } = parsed.data;
+    const { plan_date, source, ideas, swap } = parsed.data;
     if (!isUsersToday(plan_date)) {
       return json({ error: "wrong_date", message: "Check the date on your phone, then try again." }, 400);
     }
 
     // 2. Load the user's profile, preferences and the foods to cook with, and work out a safe target
     let prepared, saved;
+    let kept: KeptMeal[] = [];
     try {
       let account;
       let pantry: PantryItem[] = [];
@@ -66,8 +70,24 @@ Deno.serve(
       ]);
       const input = buildInput(account, pantry, plan_date, { source, ideas });
       if (!input.ok) return json({ error: input.error, message: input.message }, 422);
+      let only;
+      if (swap) {
+        const split = splitForSwap(await loadPlan(ctx.supabase, plan_date), swap);
+        if (!split.ok) return json({ error: split.error, message: split.message }, 409);
+        ({ kept, only } = split);
+        const ids = kept.flatMap((m) => m.ingredients.map((i) => i.food_id));
+        const left_out = keptExclusion(kept, await loadFoodsById(ctx.supabaseAdmin, ids), input.request.preferences);
+        if (left_out) {
+          const message =
+            `“${left_out.meal}” no longer fits your food preferences (${left_out.reason}). Plan different meals instead.`;
+          return json({ error: "kept_meal_excluded", message }, 422);
+        }
+      }
       // Ingredients that can't reach the target stop here: no AI call, and no try used up
-      prepared = await prepareDay(input.request, (names) => matchFoods(ctx.supabaseAdmin, names, pantry));
+      prepared = await prepareDay(
+        { ...input.request, kept, only },
+        (names) => matchFoods(ctx.supabaseAdmin, names, pantry),
+      );
       if (!prepared.ok) return json(prepared, 422);
       let recent_meals: string[];
       [saved, recent_meals] = await Promise.all([
@@ -106,7 +126,7 @@ Deno.serve(
 
     // 5. Save the day and return it
     try {
-      const planId = await savePlan(ctx.supabase, start.generationId, plan_date, plan, MODEL);
+      const planId = await savePlan(ctx.supabase, start.generationId, plan_date, plan, MODEL, kept);
       return json({ plan_id: planId, plan_date, ...plan });
     } catch (err) {
       console.error(err);

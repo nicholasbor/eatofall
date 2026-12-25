@@ -24,6 +24,7 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 - `plan_date`: the user's own today.
 - `source`: `pantry` (the default) or `any`, see "Planning without the pantry" below.
 - `ideas`: what the user feels like eating, up to 200 characters; empty by default. It works with either source. It only steers the AI: every check still applies, so it can't bring in an excluded food or change the target.
+- `swap` (optional): `{ plan_id, slot, position }`, the one meal to replace. The other meals keep their recipes and amounts; the new one is sized to what they leave of the day's target, and the whole day must still pass every check. Refused before the AI is called when the plan has changed since the app loaded it (409 `plan_changed`), when the other meals leave no room (`no_room`), or when one of them has a food the user now excludes (`kept_meal_excluded`).
 
 Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `flags` for pantry items left out); 400 bad request (`wrong_date` if the phone's date is wrong); 422 when no plan can be made (`no_profile`, `target_blocked`, `empty_pantry`, `pantry_short` when the ingredients can't reach the target, or `generation_failed`, each with a `message` for the user); 429 over the daily limit.
 

@@ -3,6 +3,7 @@
 // .rpc(), which is how a client runs a stored function by name.
 
 import type { SupabaseContext } from "@supabase/server";
+import type { KeptMeal, SavedPlan } from "./kept.ts";
 import type { PlanResult } from "./plan.ts";
 import type { Account, PantryItem } from "./input.ts";
 import type { Source } from "./request.ts";
@@ -66,6 +67,20 @@ export function loadReusable(db: SupabaseClient, planDate: string): Promise<Save
   return call<SavedRecipe[]>(db, "reusable_recipes", { p_date: planDate });
 }
 
+/** The day's current plan, or null. */
+export function loadPlan(db: SupabaseClient, planDate: string): Promise<SavedPlan | null> {
+  return call<SavedPlan | null>(db, "get_meal_plan", { p_date: planDate });
+}
+
+/** Foods by id. `admin` must be the service-role client. */
+export async function loadFoodsById(admin: SupabaseClient, ids: number[]): Promise<Map<number, Food>> {
+  const rows = await call<FoodRow[]>(admin, "foods_by_id", { p_food_ids: ids });
+  return new Map(rows.flatMap((row) => {
+    const food = toFood(row);
+    return food ? [[food.food_id, food] as const] : [];
+  }));
+}
+
 /** Names of the meals planned for this day and the 2 days before, newest first. */
 export function loadRecentMeals(db: SupabaseClient, planDate: string): Promise<string[]> {
   return call<string[]>(db, "recent_meal_names", { p_date: planDate });
@@ -118,38 +133,45 @@ export async function failGeneration(db: SupabaseClient, generationId: number, r
   if (error) console.error(`fail_meal_generation failed: ${error.message}`);
 }
 
-/** Saves a successful plan (recipes, plan, entries) in one transaction; returns the plan_id. */
+/**
+ * Saves a successful plan (recipes, plan, entries) in one transaction; returns
+ * the plan_id. `kept` meals point at the recipes they already have.
+ */
 export async function savePlan(
   db: SupabaseClient,
   generationId: number,
   planDate: string,
   plan: Extract<PlanResult, { ok: true }>,
   model: string,
+  kept: KeptMeal[] = [],
 ): Promise<number> {
   const payload = {
     plan_date: planDate,
     target: plan.target,
     totals: plan.totals,
     ai_calls: plan.ai_calls,
-    meals: plan.meals.map((m) => ({
-      slot: m.slot,
-      position: m.position,
-      servings: 1, // the day's plan counts one serving per person
-      recipe: {
-        name: m.name,
-        cuisine: m.cuisine,
-        servings: m.servings,
-        ingredients: m.ingredients,
-        steps: m.steps,
-        prep_minutes: m.prep_minutes,
-        kcal_per_serving: m.nutrition.kcal,
-        protein_g: m.nutrition.protein_g,
-        fat_g: m.nutrition.fat_g,
-        carbs_g: m.nutrition.carbs_g,
-        model,
-        origin_recipe_id: m.origin_recipe_id,
-      },
-    })),
+    meals: [
+      ...kept.map(({ slot, position, recipe_id }) => ({ slot, position, servings: 1, recipe_id })),
+      ...plan.meals.map((m) => ({
+        slot: m.slot,
+        position: m.position,
+        servings: 1, // the day's plan counts one serving per person
+        recipe: {
+          name: m.name,
+          cuisine: m.cuisine,
+          servings: m.servings,
+          ingredients: m.ingredients,
+          steps: m.steps,
+          prep_minutes: m.prep_minutes,
+          kcal_per_serving: m.nutrition.kcal,
+          protein_g: m.nutrition.protein_g,
+          fat_g: m.nutrition.fat_g,
+          carbs_g: m.nutrition.carbs_g,
+          model,
+          origin_recipe_id: m.origin_recipe_id,
+        },
+      })),
+    ],
   };
   const { data, error } = await db.rpc("save_meal_plan", { p_generation_id: generationId, p_plan: payload });
   if (error) throw new Error(`save_meal_plan failed: ${error.message}`);

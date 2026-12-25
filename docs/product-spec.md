@@ -63,7 +63,7 @@ Seven screens for the MVP. A first-time user goes sign-in → profile → target
 
 1. **Sign in:** email and password.
 2. **Profile setup:** units, body metrics, activity level, goal type, goal weight and date. Shows the calculated target and blocks unsafe goals before saving.
-3. **Today:** the daily calorie and macro targets, today's meals (if any), a choice of "My pantry" or "Any ingredients", an optional "What do you feel like?" box and a "Generate today's meals" button. When a goal is reached or its date passes, it offers Maintenance. Today's meals and their recipes can be read offline.
+3. **Today:** the planned calories and macros against the daily target, one bar split by meal, and today's meals (if any). To plan: a choice of "My pantry" or "Any ingredients", an optional "What do you feel like?" box and a "Generate today's meals" button. When a goal is reached or its date passes, it offers Maintenance. Today's meals and their recipes can be read offline.
 4. **Pantry:** add ingredients and packaged products with autocomplete or by scanning a barcode, remove ones that run out.
 5. **Meal detail:** ingredients, steps, a servings selector, nutrition per serving, and like and save buttons.
 6. **Saved recipes:** liked and saved recipes, ready to reuse.

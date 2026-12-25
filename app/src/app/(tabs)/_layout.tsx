@@ -24,7 +24,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.onSurfaceMuted,
         tabBarStyle: {
-          backgroundColor: colors.surface,
+          backgroundColor: colors.background,
           borderTopColor: colors.outline,
           // Room for the icon and a label in our font, above the phone's navigation bar
           height: touchTarget + spacing.lg + insets.bottom,

@@ -23,7 +23,7 @@
 
 import { addMacros, nutritionOf, ZERO } from "./nutrition.ts";
 import { foodKind, portionLimits } from "./portions.ts";
-import { roundGrams } from "./scaling.ts";
+import { KCAL_TOLERANCE, roundGrams } from "./scaling.ts";
 import type { Food, Macros } from "./types.ts";
 
 /** How much each meal's size matters compared with one of the day's numbers. */
@@ -35,6 +35,15 @@ const SWEEPS = 200;
 const MAX_MOVES = 60;
 
 const DAY_KEYS: (keyof Macros)[] = ["kcal", "protein_g", "fat_g", "carbs_g"];
+
+/**
+ * The calories to aim for. Usually the target itself; when the user's safe
+ * minimum is close to it, the middle of what's left between that and +5%, so
+ * the day doesn't end up just under the minimum.
+ */
+function kcalAim(day: Macros, min_kcal: number): number {
+  return Math.max(day.kcal, (min_kcal + day.kcal * (1 + KCAL_TOLERANCE)) / 2);
+}
 
 export interface FitItem {
   food: Food;
@@ -94,9 +103,11 @@ function capSeasoning<T extends FitItem>(m: FitMeal<T>, item: T): T {
 
 /**
  * Returns the meals with new gram amounts (not yet rounded).
- * Days with a macro target of 0 ignore that macro.
+ * Days with a macro target of 0 ignore that macro. `min_kcal` is the least
+ * the user can safely eat in a day.
  */
-export function fitMacros<T extends FitItem>(input: FitMeal<T>[], day: Macros): T[][] {
+export function fitMacros<T extends FitItem>(input: FitMeal<T>[], target: Macros, min_kcal = 0): T[][] {
+  const day = { ...target, kcal: kcalAim(target, min_kcal) };
   const meals = input.map((m) => ({ ...m, items: m.items.map((i) => capSeasoning(m, i)) }));
   const free = freeItems(meals);
   if (free.length === 0) return meals.map((m) => m.items);
@@ -160,18 +171,25 @@ function step(food: Food, grams: number, up: boolean): number {
  * Rounds a fitted day, then improves it one step at a time. `original` holds
  * the meals before the fit: the limits are measured from the recipe's amounts.
  */
-export function roundDay<T extends FitItem>(fitted: T[][], original: FitMeal<T>[], day: Macros): T[][] {
+export function roundDay<T extends FitItem>(
+  fitted: T[][],
+  original: FitMeal<T>[],
+  day: Macros,
+  min_kcal = 0,
+): T[][] {
   const items = fitted.map((meal) => meal.map((i) => ({ ...i, grams: roundGrams(i.food, i.grams) })));
   const free = freeItems(original);
   const { total, mealKcal } = dayOf(original.map((m, mi) => ({ ...m, items: items[mi] })));
 
-  /** Lower is better: squared misses, with anything near the 5% limit counting far more. */
+  const aim = { ...day, kcal: kcalAim(day, min_kcal) };
+  /** Lower is better: squared misses, with anything near the 5% limit or under the minimum counting far more. */
   const badness = (t: Macros, kcals: number[]) => {
-    let sum = 0;
+    let sum = t.kcal < min_kcal + 1 ? 10 * (min_kcal + 1 - t.kcal) / day.kcal : 0;
     for (const key of DAY_KEYS) {
       if (day[key] <= 0) continue;
+      const toAim = t[key] / aim[key] - 1;
       const miss = Math.abs(t[key] / day[key] - 1);
-      sum += miss * miss + (miss > 0.045 ? 10 * (miss - 0.045) : 0);
+      sum += toAim * toAim + (miss > 0.045 ? 10 * (miss - 0.045) : 0);
     }
     original.forEach((m, i) => (sum += m.kcal > 0 ? 0.01 * (kcals[i] / m.kcal - 1) ** 2 : 0));
     return sum;

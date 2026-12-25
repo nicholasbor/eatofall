@@ -1,13 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { BodyMetrics } from './energy';
+import { BodyMetrics, minHealthyWeightKg } from './energy';
 import {
   addDays,
   ageOnDate,
   calcTarget,
   daysBetween,
   isCustomTargetAllowed,
-  minHealthyWeightKg,
   TargetInput,
 } from './target';
 
@@ -129,6 +128,38 @@ describe('calcTarget: blocks', () => {
     expect(error.code).toBe('GOAL_DATE_TOO_SOON');
     if (error.code !== 'GOAL_DATE_TOO_SOON') return;
     expect(error.earliest_safe_date).toBeNull();
+  });
+});
+
+describe('someone already under BMI 18.5', () => {
+  // 180 cm at 58 kg is a BMI of 17.9. TDEE = (580 + 1125 - 150 + 5) x 1.55 = 2,418
+  const thin: BodyMetrics = { ...nick, weight_kg: 58 };
+  const run = (type: 'recomposition' | 'maintenance') => calcTarget({ metrics: thin, goal: { type }, today });
+
+  it('can’t choose recomposition, which eats below TDEE', () => {
+    const result = run('recomposition');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.map((e) => e.code)).toEqual(['UNDERWEIGHT']);
+  });
+
+  it('can’t choose to lose fat', () => {
+    const result = calcTarget({ metrics: thin, goal: { type: 'lose_fat', goal_weight_kg: 57, goal_date: '2027-12-01' }, today });
+    expect(result.ok).toBe(false);
+  });
+
+  it('gets TDEE for maintenance, and never a custom target below it', () => {
+    const result = run('maintenance');
+    if (!result.ok) throw new Error('expected ok');
+    expect(result.target_kcal).toBeCloseTo(2418, 0);
+    expect(result.goal_min_kcal).toBeCloseTo(2418, 0);
+    expect(isCustomTargetAllowed(result.range, 2400)).toBe(false);
+    expect(isCustomTargetAllowed(result.range, 2450)).toBe(true);
+  });
+
+  it('changes nothing at exactly 18.5 or above', () => {
+    const edge = { ...nick, weight_kg: minHealthyWeightKg(180) };
+    expect(calcTarget({ metrics: edge, goal: { type: 'recomposition' }, today }).ok).toBe(true);
   });
 });
 

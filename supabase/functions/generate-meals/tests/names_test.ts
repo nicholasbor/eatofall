@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { containsPhrase, containsTerm, nameWords, normaliseName } from "../names.ts";
+import { containsPhrase, containsTerm, nameWords, normaliseName } from "../../_shared/names.ts";
 
 Deno.test("normaliseName: lower case, no punctuation or accents", () => {
   assertEquals(normaliseName("  Greek Yoghurt, PLAIN!  "), "greek yoghurt plain");

@@ -53,3 +53,9 @@ Deno.test("the source and ideas are passed on", () => {
   assert(r.ok);
   assertEquals([r.request.source, r.request.ideas], ["any", "tacos"]);
 });
+
+Deno.test("the safe minimum goes with the target", () => {
+  const r = buildInput(ACCOUNT, PANTRY, TODAY);
+  assert(r.ok);
+  assertEquals(Math.round(r.request.min_kcal), 2069); // TDEE 2,759 less the 690 maximum deficit
+});

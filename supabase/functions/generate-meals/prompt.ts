@@ -12,6 +12,7 @@ Rules:
 - Use only ingredients from the "Allowed ingredients" list, spelt exactly as listed. Never add anything else, not even oil, butter, garlic, herbs or sauces, unless it is on the list.
 - Give every ingredient as a raw (uncooked) weight in grams for the whole recipe.
 - List every ingredient the steps use, including salt, pepper and water, with its weight. Never mention an ingredient in the steps that is not in the ingredient list. The one exception: water that is only used for boiling and then drained away (pasta water, say) is not listed.
+- Never put an amount of an ingredient in the steps (no grams, millilitres, cups, spoons or number of eggs): write "add the rice", not "add 80 g rice". The app changes the amounts and shows them in the ingredient list. Times and temperatures are fine.
 - Name each meal only after foods in its own ingredient list: never put a food in the name that the recipe doesn't use.
 - Write exactly one meal for each slot you are asked for, with that slot's name in "slot".
 - Size each meal for its rough calorie guide, and choose ingredients that roughly match its protein, fat and carb guide. The app recalculates nutrition and adjusts portions itself, so do not include any calorie or nutrition figures.

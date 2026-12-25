@@ -129,8 +129,12 @@ Deno.test("retry: only the meals that failed are asked for again, with the reaso
   assertStringIncludes(retry, "snack 1: no meal was written");
 });
 
-Deno.test("a meal that needs more than 1.5x scaling is sent back", async () => {
-  const tinyDinner: AiMeal = { ...DINNER, ingredients: [{ name: "broccoli", grams: 300 }] }; // 90 kcal vs 700
+Deno.test("a meal that needs too much scaling is sent back", async () => {
+  const tinyDinner: AiMeal = {
+    ...DINNER,
+    ingredients: [{ name: "broccoli", grams: 300 }],
+    steps: ["Steam and serve"],
+  }; // 90 kcal vs 700
   const deps = fakeDeps([answer(BREAKFAST, LUNCH, tinyDinner, SNACK), answer(DINNER)]);
   const r = await generatePlan(REQUEST, deps);
   assert(r.ok);
@@ -182,6 +186,7 @@ Deno.test("a day that misses the macros by more than 5% is tried again, told whi
     ...LUNCH,
     slot: "dinner",
     ingredients: [{ name: "brown rice", grams: 400 }, { name: "banana", grams: 600 }],
+    steps: ["Cook and serve"],
   };
   const deps = fakeDeps([answer(rice), answer(rice), answer(rice)]);
   const r = await generatePlan(req, deps);
@@ -200,6 +205,7 @@ Deno.test("the macro retry can succeed", async () => {
     ...LUNCH,
     slot: "dinner",
     ingredients: [{ name: "brown rice", grams: 400 }, { name: "banana", grams: 600 }],
+    steps: ["Cook and serve"],
   };
   // Second answer: a balanced chicken, rice and almond dinner
   const balanced: AiMeal = {
@@ -228,6 +234,7 @@ Deno.test("after a macro miss, only the meals doing the harm are written again",
     slot,
     name: "Plain rice",
     ingredients: [{ name: "brown rice", grams }],
+    steps: ["Boil and serve"],
   });
   const deps = fakeDeps([answer(BREAKFAST, plain("lunch", 160), plain("dinner", 190), SNACK), answer(LUNCH, DINNER)]);
   const r = await generatePlan(REQUEST, deps);
@@ -240,7 +247,11 @@ Deno.test("after a macro miss, only the meals doing the harm are written again",
 });
 
 Deno.test("a rewrite that is worse than the old meal doesn't replace it", async () => {
-  const noFat = (m: AiMeal): AiMeal => ({ ...m, ingredients: m.ingredients.filter((i) => i.name !== "olive oil") });
+  const noFat = (m: AiMeal): AiMeal => ({
+    ...m,
+    ingredients: m.ingredients.filter((i) => i.name !== "olive oil"),
+    steps: ["Cook and serve"],
+  });
   const rice = (slot: AiMeal["slot"]): AiMeal => ({
     ...noFat(LUNCH),
     slot,
@@ -310,7 +321,7 @@ Deno.test("saved recipes that no longer fit are skipped", async () => {
 Deno.test("if a day with saved recipes misses the macros, it starts again without them", async () => {
   // Rice alone fits the calories of every slot but has almost no protein
   const riceOnly = (id: number, slot: AiMeal["slot"], grams: number) =>
-    saved(id, { ...LUNCH, slot, name: "Plain rice", ingredients: [{ name: "brown rice", grams }] });
+    saved(id, { ...LUNCH, slot, name: "Plain rice", ingredients: [{ name: "brown rice", grams }], steps: ["Boil"] });
   const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK)]);
   const r = await generatePlan(REQUEST, deps, [
     riceOnly(1, "breakfast", 140),
@@ -353,6 +364,7 @@ Deno.test("without the pantry: exclusions still apply, but nothing is flagged as
   const noMilk: AiMeal = {
     ...BREAKFAST,
     ingredients: [{ name: "rolled oats", grams: 80 }, { name: "banana", grams: 100 }, { name: "almonds", grams: 15 }],
+    steps: ["Simmer the oats in water", "Top with sliced banana"],
   };
   const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK), answer(noMilk)]);
   const r = await generatePlan(req, deps);
@@ -374,4 +386,24 @@ Deno.test("when no day works out, the advice fits what the user chose", async ()
     await message({ source: "any", ideas: "cake" }),
     "Try again, or change what you feel like eating.",
   );
+});
+
+Deno.test("a planned meal has no gram amounts in its steps", async () => {
+  const lunch = { ...LUNCH, steps: ["Cook 100 g rice", "Pan-fry 150 g of the chicken in the oil"] };
+  const r = await generatePlan(REQUEST, fakeDeps([answer(BREAKFAST, lunch, DINNER, SNACK)]));
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.meals[1].steps, ["Cook rice", "Pan-fry the chicken in the oil"]);
+});
+
+Deno.test("a day under the safe minimum is never accepted, even within 5% of the target", async () => {
+  const again = () => answer(BREAKFAST, LUNCH, DINNER, SNACK);
+  const run = (min_kcal: number) => generatePlan({ ...REQUEST, min_kcal }, fakeDeps([again(), again(), again()]));
+  // Without a minimum these meals land at about 2,050 kcal, so 2,080 needs the fit to aim higher
+  const higher = await run(2080);
+  assert(higher.ok, JSON.stringify(higher));
+  assert(higher.totals.kcal >= 2080, `${higher.totals.kcal}`);
+  // Nothing within 5% of 2,000 can reach 2,120, so the day is refused with the reason
+  const refused = await run(2120);
+  assert(!refused.ok);
+  assertStringIncludes(refused.message, "below your safe minimum of 2,120 kcal");
 });

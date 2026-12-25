@@ -14,7 +14,8 @@ import type { GenerateMealsRequest, Source } from "./request.ts";
 import { KCAL_TOLERANCE, MACRO_TOLERANCE, scaleMeal } from "./scaling.ts";
 import { pickReused } from "./reuse.ts";
 import { chooseRewrites, guideFor } from "./rewrite.ts";
-import { normaliseName } from "./names.ts";
+import { normaliseName } from "../_shared/names.ts";
+import { withoutAmounts } from "./steps.ts";
 import { slotTargets } from "./slots.ts";
 import type { CheckedItem } from "./checks.ts";
 import type { Flag, Food, Ingredient, Macros, PlannedMeal, Preferences, SavedRecipe, SlotTarget } from "./types.ts";
@@ -24,12 +25,12 @@ export const MAX_AI_CALLS = 3;
 
 /**
  * What generatePlan needs: a checked request. Omit<...> & {...} means "the
- * request type, but with preferences as plain strings, and source and ideas
- * optional", so tests can build one easily.
+ * request type, but with preferences as plain strings, and source, ideas and
+ * min_kcal optional", so tests can build one easily.
  */
 export type PlanInput =
-  & Omit<GenerateMealsRequest, "preferences" | "source" | "ideas">
-  & { preferences: Preferences; source?: Source; ideas?: string };
+  & Omit<GenerateMealsRequest, "preferences" | "source" | "ideas" | "min_kcal">
+  & { preferences: Preferences; source?: Source; ideas?: string; min_kcal?: number };
 
 export type AiResult = { ok: true; plan: AiPlan } | { ok: false; error: string };
 
@@ -181,7 +182,7 @@ export async function planDay(
     }
 
     day = bestDay(targets, pool, ctx);
-    if (day.misses.length === 0) return success(day, ctx, aiCalls);
+    if (accepted(day)) return success(day, ctx, aiCalls);
     if (aiCalls >= MAX_AI_CALLS) break;
 
     // A day that saved recipes spoil starts again without them
@@ -263,7 +264,11 @@ interface Day {
   totals: Macros;
   deviation: Macros;
   misses: Miss[];
+  /** Under the user's safe minimum calories: never accepted, however close to the target. */
+  belowMinimum: boolean;
 }
+
+const accepted = (day: Day) => day.misses.length === 0 && !day.belowMinimum;
 
 const LABELS: [keyof Macros, string][] = [
   ["kcal", "calories"],
@@ -271,6 +276,10 @@ const LABELS: [keyof Macros, string][] = [
   ["fat_g", "fat"],
   ["carbs_g", "carbs"],
 ];
+
+/** "protein 28% over, fat 54% under" */
+const describeMisses = (day: Day): string =>
+  [...day.misses.map((m) => m.text), ...(day.belowMinimum ? ["too low in calories"] : [])].join(", ");
 
 /** Fits one combination of meals to the target and works out where it lands. */
 function fitDay(meals: DoneMeal[], { offer, req }: DayContext): Day {
@@ -281,7 +290,8 @@ function fitDay(meals: DoneMeal[], { offer, req }: DayContext): Day {
     kcal: d.target.kcal,
     fixed: isBasic,
   }));
-  const items = roundDay(fitMacros(input, req.target), input, req.target);
+  const minKcal = req.min_kcal ?? 0;
+  const items = roundDay(fitMacros(input, req.target, minKcal), input, req.target, minKcal);
   const fitted = meals.map((d, i) => ({ ...d, items: items[i] }));
 
   // Added up from the rounded numbers, so the total always matches the meals shown
@@ -294,7 +304,9 @@ function fitDay(meals: DoneMeal[], { offer, req }: DayContext): Day {
     const percent = Math.round(Math.abs(dev[key]) * 100);
     return [{ key, over, percent, text: `${label} ${percent}% ${over ? "over" : "under"}` }];
   });
-  return { meals: fitted, totals, deviation: dev, misses };
+  // Within 5% isn't enough when that is below what the user can safely eat (docs/calorie-logic.md, section 5)
+  const belowMinimum = totals.kcal < minKcal;
+  return { meals: fitted, totals, deviation: dev, misses, belowMinimum };
 }
 
 /** Tries every combination of the meals in the pool and returns the closest day. */
@@ -308,7 +320,9 @@ function bestDay(targets: SlotTarget[], pool: Map<string, DoneMeal[]>, ctx: DayC
   let best: Day | null = null;
   for (const meals of combinations) {
     const day = fitDay(meals, ctx);
-    if (!best || worst(day) < worst(best)) best = day;
+    // An accepted day always beats one that isn't; after that, the closest wins
+    const better = !best || (accepted(day) === accepted(best) ? worst(day) < worst(best) : accepted(day));
+    if (better) best = day;
   }
   return best!;
 }
@@ -323,7 +337,7 @@ function success(day: Day, { req, flags }: DayContext, aiCalls: number): PlanRes
       cuisine: d.meal.cuisine.trim() || null,
       servings: d.meal.servings,
       ingredients: d.items.map(({ name, food_id, food_name, grams }) => ({ name, food_id, food_name, grams })),
-      steps: d.meal.steps.map((s) => s.trim()).filter((s) => s !== ""),
+      steps: d.meal.steps.map(withoutAmounts).filter((s) => s !== ""),
       prep_minutes: Math.max(0, Math.round(d.meal.prep_minutes)),
       nutrition: roundMacros(perServing(d)),
       origin_recipe_id: d.origin_recipe_id ?? null,
@@ -366,7 +380,11 @@ function failure(
       } ${label}`;
     });
     reason = `The closest day had ${listWith("and", words)}. It has to be within 5% of your targets.`;
-    problems = [`The day came out ${day.misses.map((m) => m.text).join(", ")}`];
+    if (day.misses.length === 0) {
+      const min = String(Math.ceil(req.min_kcal ?? 0)).replace(/\B(?=(\d{3})+$)/g, ",");
+      reason = `The closest day was below your safe minimum of ${min} kcal.`;
+    }
+    problems = [`The day came out ${describeMisses(day)}`];
   } else if (aiFailed) {
     reason = "The recipe writer isn’t answering properly right now.";
   } else {

@@ -221,6 +221,17 @@ export const savePreferences = (preferences: Preferences) =>
 export const searchFoods = (query: string) =>
   call<FoodSuggestion[]>('GET', `/app-api/foods?q=${encodeURIComponent(query)}`);
 
+export interface ExclusionCheck {
+  /** False when no food has this name, so nothing would be left out. */
+  matches: boolean;
+  /** Close spellings, best first. */
+  suggestions: string[];
+}
+
+/** Checks a food the user wants left out, so a typo isn't saved without a word. */
+export const checkExclusion = (food: string) =>
+  call<ExclusionCheck>('GET', `/app-api/foods?exclude=${encodeURIComponent(food)}`);
+
 /** The packaged product with this barcode, or null if we don't have it. */
 export const findByBarcode = async (barcode: string): Promise<FoodSuggestion | null> =>
   (await call<FoodSuggestion[]>('GET', `/app-api/foods?barcode=${encodeURIComponent(barcode)}`))[0] ?? null;

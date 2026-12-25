@@ -261,6 +261,46 @@ describe('Settings', () => {
 });
 
 describe('Food preferences', () => {
+  beforeEach(() => {
+    mock.checkExclusion.mockResolvedValue({ matches: true, suggestions: [] });
+  });
+
+  it('warns about a typo and adds the right spelling instead', async () => {
+    mock.checkExclusion.mockResolvedValue({ matches: false, suggestions: ['mushroom'] });
+    mock.savePreferences.mockResolvedValue(ACCOUNT);
+    await renderScreen(<PreferencesScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('Single foods'), 'mushrom');
+    await fireEvent.press(screen.getByText('Add'));
+    expect(await screen.findByText(/No food is called “mushrom”/)).toBeTruthy();
+    expect(screen.queryByLabelText('Stop leaving out mushrom')).toBeNull();
+    await fireEvent.press(screen.getByText('Mushroom'));
+    expect(screen.getByLabelText('Stop leaving out mushroom')).toBeTruthy();
+    expect(screen.queryByText(/No food is called/)).toBeNull();
+  });
+
+  it('doesn’t save a typed typo without a word, but lets you insist', async () => {
+    mock.checkExclusion.mockResolvedValue({ matches: false, suggestions: [] });
+    mock.savePreferences.mockResolvedValue(ACCOUNT);
+    await renderScreen(<PreferencesScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('Single foods'), 'carrageenan');
+    await fireEvent.press(screen.getByText('Save preferences'));
+    expect(await screen.findByText(/No food is called “carrageenan”/)).toBeTruthy();
+    expect(mock.savePreferences).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Add “carrageenan” anyway'));
+    await fireEvent.press(screen.getByText('Save preferences'));
+    expect(mock.savePreferences.mock.calls[0][0].exclude_food).toEqual(['carrageenan']);
+  });
+
+  it('turns a typed food group into the group', async () => {
+    mock.savePreferences.mockResolvedValue(ACCOUNT);
+    await renderScreen(<PreferencesScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('Single foods'), 'dairy');
+    await fireEvent.press(screen.getByText('Add'));
+    await fireEvent.press(await screen.findByText('Leave out the dairy group'));
+    await fireEvent.press(screen.getByText('Save preferences'));
+    expect(mock.savePreferences.mock.calls[0][0]).toMatchObject({ exclude_group: ['dairy'], exclude_food: [] });
+  });
+
   it('saves groups, cuisines and a food that was typed but not added', async () => {
     mock.savePreferences.mockResolvedValue(ACCOUNT);
     await renderScreen(<PreferencesScreen />);

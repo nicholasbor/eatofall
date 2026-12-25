@@ -37,6 +37,12 @@ export function toggleCuisine(p: Preferences, kind: 'cuisine_like' | 'cuisine_di
   return { ...p, [kind]: toggle(p[kind], cuisine), [other]: p[other].filter((c) => c !== cuisine) };
 }
 
+/** The food group a typed word names ("dairy", "Tree nuts"), or null. A group covers far more than its name. */
+export function groupNamed(typed: string): { value: string; label: string } | null {
+  const plain = (text: string) => text.trim().toLowerCase().replace(/^all /, '').replace(/s$/, '');
+  return FOOD_GROUPS.find((group) => plain(group.label) === plain(typed)) ?? null;
+}
+
 /** Adds a typed food, ignoring blanks and repeats. */
 export function addExcludedFood(p: Preferences, typed: string): Preferences {
   const food = typed.trim().toLowerCase();

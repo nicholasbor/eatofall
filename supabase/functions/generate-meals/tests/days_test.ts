@@ -50,3 +50,14 @@ Deno.test("portions stay sensible", () => {
     });
   }
 });
+
+Deno.test("a day never goes below the safe minimum, even when that is the target itself", async () => {
+  // The strictest case: a goal at the earliest safe date, so there is no room below the target
+  const strict = await runDays((day) => day.kcal);
+  const can = strict.filter((r) => r.day.reachable !== false);
+  for (const { day, result } of can) {
+    if (result.ok) assert(result.totals.kcal >= day.kcal, `${day.name}: ${result.totals.kcal} kcal`);
+  }
+  const failed = can.filter((r) => !r.result.ok).map((r) => r.day.name);
+  assert(failed.length / can.length <= 0.1, `${failed.length} of ${can.length} failed: ${failed.join("; ")}`);
+});

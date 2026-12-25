@@ -18,6 +18,7 @@ export const saveProfile = jest.fn<typeof Api.saveProfile>();
 export const saveSettings = jest.fn<typeof Api.saveSettings>();
 export const savePreferences = jest.fn<typeof Api.savePreferences>();
 export const searchFoods = jest.fn<typeof Api.searchFoods>();
+export const checkExclusion = jest.fn<typeof Api.checkExclusion>();
 export const findByBarcode = jest.fn<typeof Api.findByBarcode>();
 export const getPantry = jest.fn<typeof Api.getPantry>();
 export const addPantryItem = jest.fn<typeof Api.addPantryItem>();

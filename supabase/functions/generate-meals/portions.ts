@@ -4,7 +4,7 @@
 //
 // Each food gets a "kind" from its name and nutrition, and each kind has limits.
 
-import { nameWords } from "./names.ts";
+import { nameWords } from "../_shared/names.ts";
 import type { Food } from "./types.ts";
 
 export type FoodKind = "seasoning" | "sauce" | "fat" | "rich" | "sweet" | "creamy" | "dry" | "protein" | "other";

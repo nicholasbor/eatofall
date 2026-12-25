@@ -65,6 +65,7 @@ ceiling     = TDEE × 1.05   (recomposition and maintenance)
 3. If the required deficit is larger than the max deficit, the goal date is rejected and the app offers the earliest safe date: `(W_now − W_goal) × 7700 ÷ max deficit` days from today.
 4. A custom calorie target can only be saved if it is between the floor and the ceiling.
 5. A standing note: general guidance only; see a doctor if pregnant, breastfeeding or managing a medical condition.
+6. Someone whose BMI is already under 18.5 gets no deficit at all: the max deficit is 0, so no target (custom macros included) can be below TDEE, and Lose fat and Body recomposition are blocked. Maintenance is allowed.
 
 ## Worked example (use as a unit test)
 
@@ -86,7 +87,7 @@ Male, 30, 180 cm, 80 kg, moderately active.
 - **Default split by goal:** protein about 1.6–2.2 g per kg of body weight (recomposition uses the top of the range), fat about 25–30% of calories, carbs the remainder.
 - **Custom macros:** the user can set protein, fat and carbs in grams or as a % of calories. `4 × protein + 4 × carbs + 9 × fat` must equal the daily calorie target within ±5%. When protein or fat changes, the app adjusts carbs to keep the total.
 - **Soft warnings (not blocks):** protein below 0.8 g per kg, or fat below 20% of calories.
-- **Meal generation:** calories and each macro must be within ±5% (hard); the code aims for about 1% on the macros.
+- **Meal generation:** calories and each macro must be within ±5% (hard), and a day can never be below the lowest safe target (TDEE − max deficit); the code aims for about 1% on the macros.
 
 ## Units
 

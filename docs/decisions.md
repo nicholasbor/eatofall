@@ -4,6 +4,7 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | Today's plan and its recipes are kept on the phone (one plan, tied to the user, removed at sign-out) | Meals can be read in a kitchen or shop with no signal. The backend's copy stays the real one |
 | 25 Dec 2026 | If the connection drops while planning, the app looks for the saved plan for up to 2 minutes from the start before showing an error (or about 10 seconds if the phone stays offline) | The backend often finishes anyway, and planning again would cost another of the day's 10 tries |
 | 25 Dec 2026 | The AI is given the names of every meal planned that day and in the 2 days before, and asked for clearly different ones; a repeat isn't rejected by code | "Plan different meals" often gave the same meals again. With a small pantry some repeats can't be avoided, and rejecting them would fail the day |
 | 25 Dec 2026 | A typed food to leave out is checked against the food database (`GET /foods?exclude=`); if nothing matches, the app warns and suggests close names, but still lets it be added | A typo such as "mushrom" was saved and protected nobody. It isn't blocked, because a real food may be missing from our database |

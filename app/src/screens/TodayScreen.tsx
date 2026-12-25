@@ -23,6 +23,7 @@ import { formatKcal } from '../logic/targetMessages';
 import { longDate } from '../logic/today';
 import { messageFrom, useAccount } from '../state/AccountContext';
 import { useToday } from '../state/useToday';
+import { cachePlan, clearCachedPlan, loadCachedPlan } from '../storage/planStorage';
 import { useTheme, type Theme } from '../theme';
 
 const SOURCES: ChipOption<MealSource>[] = [
@@ -30,17 +31,23 @@ const SOURCES: ChipOption<MealSource>[] = [
   { value: 'any', label: 'Any ingredients' },
 ];
 
+/** Something the user should know: 'pantry_short' comes with a button to the pantry. */
+interface Problem {
+  kind: 'error' | 'offline' | 'pantry_short';
+  message: string;
+}
+
 export function TodayScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const today = useToday();
-  const { account } = useAccount();
+  const { userId, account } = useAccount();
 
   // undefined = still loading; null = nothing generated for today yet
   const [plan, setPlan] = useState<MealPlan | null | undefined>(undefined);
   const [pantrySize, setPantrySize] = useState<number | null>(null);
   const [flags, setFlags] = useState<Flag[]>([]);
-  const [error, setError] = useState<{ message: string; pantryShort: boolean } | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const [generating, setGenerating] = useState(false);
   // The connection dropped while planning, and we're looking for the saved plan
   const [checking, setChecking] = useState(false);
@@ -48,16 +55,34 @@ export function TodayScreen() {
   const [source, setSource] = useState<MealSource>('pantry');
   const [ideas, setIdeas] = useState('');
 
+  /** Shows the day's plan and keeps a copy on the phone. */
+  const showPlan = useCallback(
+    (newPlan: MealPlan | null) => {
+      setPlan(newPlan);
+      // Without the copy, only reading offline stops working
+      (newPlan ? cachePlan(userId, newPlan) : clearCachedPlan()).catch(() => undefined);
+    },
+    [userId],
+  );
+
   const load = useCallback(async () => {
+    // The phone's copy shows straight away, until the real one arrives
+    const cached = await loadCachedPlan(userId, today).catch(() => null);
+    if (cached) setPlan((shown) => shown ?? cached);
     try {
       const [newPlan, pantry] = await Promise.all([api.getMealPlan(today), api.getPantry()]);
-      setPlan(newPlan);
+      showPlan(newPlan);
       setPantrySize(pantry.length);
       setError(null);
     } catch (e) {
-      setError({ message: messageFrom(e), pantryShort: false });
+      const offline = cached !== null && e instanceof api.ApiError && e.code === 'network';
+      setError(
+        offline
+          ? { kind: 'offline', message: 'You’re offline. These are the meals saved on this phone.' }
+          : { kind: 'error', message: messageFrom(e) },
+      );
     }
-  }, [today]);
+  }, [today, userId, showPlan]);
 
   // Runs each time this tab is shown, so likes and pantry changes made elsewhere appear
   useFocusEffect(
@@ -80,7 +105,7 @@ export function TodayScreen() {
     try {
       const result = await api.generateMeals(today, { source, ideas: ideas.trim() });
       setFlags(result.flags);
-      setPlan(await api.getMealPlan(today));
+      showPlan(await api.getMealPlan(today));
     } catch (e) {
       const problem = e instanceof api.ApiError ? e : null;
       if (problem?.code === 'network') {
@@ -89,7 +114,10 @@ export function TodayScreen() {
       }
       setFlags(problem?.flags ?? []);
       // The pantry can't reach the target: the message says what to add
-      setError({ message: messageFrom(e), pantryShort: problem?.code === 'pantry_short' && source === 'pantry' });
+      setError({
+        kind: problem?.code === 'pantry_short' && source === 'pantry' ? 'pantry_short' : 'error',
+        message: messageFrom(e),
+      });
     } finally {
       setGenerating(false);
     }
@@ -103,13 +131,13 @@ export function TodayScreen() {
       until: started + PLANNING_TIME_MS,
     });
     setChecking(false);
-    if (check.status === 'saved') setPlan(check.plan);
+    if (check.status === 'saved') showPlan(check.plan);
     else {
       const message =
         check.status === 'unknown'
           ? 'You’re offline, so we can’t tell if your meals were planned. When you’re back online, pull down to refresh before planning again.'
           : 'The connection dropped before your meals were ready. Please try again.';
-      setError({ message, pantryShort: false });
+      setError({ kind: 'error', message });
     }
   }
 
@@ -172,10 +200,10 @@ export function TodayScreen() {
         </View>
       ) : null}
 
-      {error?.pantryShort ? (
+      {error?.kind === 'pantry_short' ? (
         <Notice text={error.message} actionLabel="Add food to your pantry" onAction={() => router.navigate('/pantry')} />
       ) : error ? (
-        <Notice kind="error" text={error.message} />
+        <Notice kind={error.kind === 'error' ? 'error' : 'info'} text={error.message} />
       ) : null}
 
       {generating ? (

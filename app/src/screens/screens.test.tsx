@@ -150,6 +150,42 @@ describe('Today', () => {
     expect(mock.generateMeals).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps today’s meals readable with no internet', async () => {
+    mock.getMealPlan.mockResolvedValueOnce(PLAN);
+    const online = await renderScreen(<TodayScreen />);
+    await screen.findByText('Banana porridge');
+    await online.unmount();
+
+    const offline = new api.ApiError('network', 'Can’t reach EATOFALL.');
+    mock.getMealPlan.mockRejectedValue(offline);
+    mock.getPantry.mockRejectedValue(offline);
+    mock.getRecipe.mockRejectedValue(offline);
+    const today = await renderScreen(<TodayScreen />);
+    expect(await screen.findByText('Banana porridge')).toBeTruthy();
+    expect(await screen.findByText(/You’re offline. These are the meals saved on this phone/)).toBeTruthy();
+    await today.unmount();
+
+    await renderScreen(<RecipeScreen recipeId={RECIPE.recipe_id} />);
+    expect(await screen.findByText('Simmer the oats')).toBeTruthy();
+  });
+
+  it('never shows an old day’s meals, or another user’s, from the phone', async () => {
+    mock.getMealPlan.mockRejectedValue(new api.ApiError('network', 'Can’t reach EATOFALL.'));
+    await AsyncStorage.setItem(
+      'eatofall.plan.v1',
+      JSON.stringify({ userId: 'user-1', plan: { ...PLAN, plan_date: '2020-01-01' } }),
+    );
+    const first = await renderScreen(<TodayScreen />);
+    expect(await screen.findByText('Can’t reach EATOFALL.')).toBeTruthy();
+    expect(screen.queryByText('Banana porridge')).toBeNull();
+    await first.unmount();
+
+    await AsyncStorage.setItem('eatofall.plan.v1', JSON.stringify({ userId: 'user-2', plan: PLAN }));
+    await renderScreen(<TodayScreen />);
+    expect(await screen.findByText('Can’t reach EATOFALL.')).toBeTruthy();
+    expect(screen.queryByText('Banana porridge')).toBeNull();
+  });
+
   it('plans from the pantry unless told otherwise', async () => {
     mock.generateMeals.mockResolvedValue({ plan_id: 1, flags: [] });
     await renderScreen(<TodayScreen />);
@@ -219,7 +255,7 @@ describe('Pantry', () => {
 describe('Recipe', () => {
   it('scales ingredients with the servings, but not the nutrition', async () => {
     mock.getRecipe.mockResolvedValue(RECIPE);
-    await render(<RecipeScreen recipeId={7} />);
+    await renderScreen(<RecipeScreen recipeId={7} />);
     expect(await screen.findByText('80 g')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('More servings'));
     expect(screen.getByText('2 servings')).toBeTruthy();
@@ -230,7 +266,7 @@ describe('Recipe', () => {
   it('likes without changing the saved mark', async () => {
     mock.getRecipe.mockResolvedValue({ ...RECIPE, saved: true });
     mock.markRecipe.mockResolvedValue({ ...RECIPE, saved: true, liked: true });
-    await render(<RecipeScreen recipeId={7} />);
+    await renderScreen(<RecipeScreen recipeId={7} />);
     await fireEvent.press(await screen.findByLabelText('Like'));
     expect(mock.markRecipe).toHaveBeenCalledWith(7, { liked: true, saved: true });
     expect(await screen.findByLabelText('Unlike')).toBeTruthy();

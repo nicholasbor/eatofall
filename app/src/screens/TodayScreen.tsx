@@ -170,6 +170,9 @@ export function TodayScreen() {
         </Card>
       )}
 
+      {/* Above the meals, so it's seen before they are read */}
+      {error?.kind === 'offline' ? <Notice text={error.message} /> : null}
+
       {plannedFor ? (
         <View style={styles.meals}>
           <Text style={styles.title} accessibilityRole="header">
@@ -207,8 +210,8 @@ export function TodayScreen() {
 
       {error?.kind === 'pantry_short' ? (
         <Notice text={error.message} actionLabel="Add food to your pantry" onAction={() => router.navigate('/pantry')} />
-      ) : error ? (
-        <Notice kind={error.kind === 'error' ? 'error' : 'info'} text={error.message} />
+      ) : error?.kind === 'error' ? (
+        <Notice kind="error" text={error.message} />
       ) : null}
 
       {generating ? (

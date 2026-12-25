@@ -34,6 +34,8 @@ export type ColorScheme = {
   /** The block of colour behind a recipe's name. Dark mode keeps it dark, so it never glares. */
   header: string;
   onHeader: string;
+  /** Dims the screen behind "Time's up". */
+  scrim: string;
 
   /** Leaf green: positive highlights (on target, saved, done). A fill, not a text colour. */
   accent: string;
@@ -71,6 +73,7 @@ export const lightColors: ColorScheme = {
   onPrimaryContainer: '#143D2C',
   header: '#22624A',
   onHeader: '#FFFFFF',
+  scrim: 'rgba(18, 24, 21, 0.6)',
 
   accent: '#7DB592', // leaf green
   onAccent: '#0F2A1C',
@@ -104,6 +107,7 @@ export const darkColors: ColorScheme = {
   onPrimaryContainer: '#D3EFDF',
   header: '#1F4636',
   onHeader: '#E3F4EA',
+  scrim: 'rgba(0, 0, 0, 0.7)',
 
   accent: '#A5E0C3',
   onAccent: '#0B3021',

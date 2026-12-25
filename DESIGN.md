@@ -230,6 +230,8 @@ Softly rounded throughout: 4dp for the day bar and swatches, 8dp for chips, inpu
 - **Recipe header:** the Header colour from edge to edge with 24dp bottom corners, holding Back, Like, Save, the name in Headline and the calories.
 - **Tick row:** an ingredient with a round tick box, its name and its amount. The whole row is the button. A ticked name goes muted, never crossed out, because you still need to read it.
 - **Cooking step:** one step in Instruction, a segmented progress bar above it and a Panel of its ingredients below. Back and Next are 64dp tall and always in the same place.
+- **Timer tray:** a Mint mist band under the cooking progress bar, one row per timer: time left, name, Pause and options. Soonest first, up to three and a half rows before it scrolls.
+- **Time's up:** a sheet over any screen, with a Panel for each timer that has ended. +1, +3, +5 min and Custom sit above a 64dp Done. It stays until every timer has an answer.
 - **Primary button:** filled Bottle green, white label, 8dp radius, 48dp tall. One per screen.
 - **Secondary actions:** Material tonal (Mint mist) or text buttons. Use the quiet version (Panel shade with Bottle green text) on Today, where the day bar already brings the colour.
 - **Cards:** Panel / Night surface, 16dp radius, 24dp padding, no shadow, no border.

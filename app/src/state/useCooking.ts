@@ -42,9 +42,9 @@ export function useCooking(recipeId: number) {
     [userId, recipeId],
   );
 
+  /** Forgets the ticks and the step. The screen keeps what it shows, because it's about to close. */
   const forget = useCallback(() => {
     latest.current = NOT_STARTED;
-    setCooking(NOT_STARTED);
     void saveCooking(userId, recipeId, null);
   }, [userId, recipeId]);
 

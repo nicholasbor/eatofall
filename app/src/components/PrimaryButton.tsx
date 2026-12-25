@@ -8,10 +8,12 @@ interface Props {
   disabled?: boolean;
   /** Taller, with bigger text: for hands that are busy cooking. */
   large?: boolean;
+  /** For screen readers, when the words need more around them. */
+  accessibilityLabel?: string;
 }
 
 /** The one main action on a screen (DESIGN.md: filled green, 48dp tall). */
-export function PrimaryButton({ label, onPress, disabled, large }: Props) {
+export function PrimaryButton({ label, onPress, disabled, large, accessibilityLabel }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   return (
@@ -19,6 +21,7 @@ export function PrimaryButton({ label, onPress, disabled, large }: Props) {
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled }}
       android_ripple={{ color: theme.colors.primaryContainer }}
       style={[styles.button, large && styles.large, disabled && styles.disabled]}

@@ -32,6 +32,7 @@ const textPairs: [keyof ColorScheme, keyof ColorScheme][] = [
   ['onPrimary', 'primary'],
   ['onPrimaryContainer', 'primaryContainer'],
   ['onHeader', 'header'],
+  ['primary', 'primaryContainer'],
   ['onAccent', 'accent'],
   ['onAccentContainer', 'accentContainer'],
   ['error', 'background'],

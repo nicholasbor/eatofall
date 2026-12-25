@@ -160,7 +160,7 @@ function makeStyles({ colors, typography, spacing }: Theme) {
     muted: { ...typography.bodySmall, color: colors.onSurfaceMuted },
     servings: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     ingredient: { flexDirection: 'row', gap: spacing.md },
-    amount: { ...typography.titleSmall, color: colors.onBackground, fontVariant: ['tabular-nums'] },
+    amount: { ...typography.titleSmall, color: colors.onBackground },
     step: { flexDirection: 'row', gap: spacing.md },
     stepNumber: { ...typography.titleSmall, color: colors.primary, minWidth: spacing.lg },
   });

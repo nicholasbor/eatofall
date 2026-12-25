@@ -12,7 +12,7 @@ description: >-
 Added for this project. These rules win over everything below.
 
 - Use automatically for EATOFALL web pages. Don't start it for app screens unless Nick asks for it by name.
-- The approved look is "Slate & sage" colours and Plus Jakarta Sans. Read `PRODUCT.md` and `DESIGN.md` first. Take every colour, font, size, radius and spacing value from `app/src/theme` (`useTheme()`). You may suggest a different colour, font or style, but list it separately from the other findings, say why it would help and what it would change, and never apply it until Nick agrees. A suggested text colour must meet 4.5:1 contrast in light and dark mode.
+- The approved look is "Day bar": bottle green and wattle yellow, with Schibsted Grotesk. Read `PRODUCT.md` and `DESIGN.md` first. Take every colour, font, size, radius and spacing value from `app/src/theme` (`useTheme()`). You may suggest a different colour, font or style, but list it separately from the other findings, say why it would help and what it would change, and never apply it until Nick agrees. A suggested text colour must meet 4.5:1 contrast in light and dark mode.
 - Light and dark mode both matter equally. Keep one main action per screen, 48dp touch targets with 8dp between them, body text at 16sp or larger, nothing under 12sp, and layouts that survive 1.3× text.
 - Safety blocks (calorie range, 18+, goal BMI) stay blocks. Never restyle or reword one into something the user can skip.
 - UI text is in Australian English. Explain changes to Nick in plain English.

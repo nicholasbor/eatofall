@@ -110,9 +110,41 @@ describe('Today', () => {
     expect(await screen.findByText('2,520')).toBeTruthy();
     await fireEvent.press(await screen.findByText('Generate today’s meals'));
     expect(await screen.findByText('Banana porridge')).toBeTruthy();
-    expect(screen.getByText('Breakfast')).toBeTruthy();
+    expect(screen.getByText('Breakfast · 10 min')).toBeTruthy();
+    expect(screen.getByText('2,500')).toBeTruthy();
+    expect(screen.getByText('of 2,520 kcal planned')).toBeTruthy();
+    expect(screen.getByLabelText('Protein, 149 of 150 grams planned')).toBeTruthy();
+    expect(screen.getByLabelText('Calories by meal: Breakfast 520')).toBeTruthy();
     expect(screen.getByText('Milk (contains lactose)')).toBeTruthy();
     expect(screen.getByText('Plan different meals')).toBeTruthy();
+  });
+
+  it('keeps the planning choices behind a button once there are meals', async () => {
+    mock.getMealPlan.mockResolvedValue(PLAN);
+    mock.generateMeals.mockResolvedValue({ plan_id: 2, flags: [] });
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Plan different meals'));
+    await fireEvent.press(screen.getByText('Keep today’s meals'));
+    expect(screen.queryByText('Cook with')).toBeNull();
+    await fireEvent.press(screen.getByText('Plan different meals'));
+    await fireEvent.press(screen.getByText('Any ingredients'));
+    expect(mock.generateMeals).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Generate new meals'));
+    expect(mock.generateMeals.mock.calls[0][1].source).toBe('any');
+    expect(await screen.findByText('Plan different meals')).toBeTruthy();
+    expect(screen.queryByText('Cook with')).toBeNull(); // closed again
+  });
+
+  it('names every meal and snack, and still shows their numbers when the goal is unsafe', async () => {
+    const snack = (position: number) => ({ slot: 'snack' as const, position, recipe: { ...RECIPE, name: `Bite ${position}` } });
+    mock.getMealPlan.mockResolvedValue({ ...PLAN, meals: [...PLAN.meals, snack(1), snack(2)] });
+    const past = { type: 'lose_fat' as const, goal_weight_kg: 60, goal_date: addDays(PLAN.plan_date, 1) };
+    await renderScreen(<TodayScreen />, { ...ACCOUNT, profile: { ...PROFILE, goal: past } });
+    expect(await screen.findByText('Snack 2 · 10 min')).toBeTruthy();
+    expect(screen.getByLabelText('Calories by meal: Breakfast 520, Snack 1 520, Snack 2 520')).toBeTruthy();
+    expect(screen.getByText('Your goal needs an update')).toBeTruthy();
+    expect(screen.getByText('kcal planned')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Swap/ })).toBeNull();
   });
 
   it('keeps today’s meals when planning different ones fails', async () => {
@@ -120,6 +152,7 @@ describe('Today', () => {
     mock.generateMeals.mockRejectedValue(new api.ApiError('rate_limited', 'You’ve reached today’s limit.'));
     await renderScreen(<TodayScreen />);
     await fireEvent.press(await screen.findByText('Plan different meals'));
+    await fireEvent.press(screen.getByText('Generate new meals'));
     expect(await screen.findByText('You’ve reached today’s limit.')).toBeTruthy();
     expect(screen.getByText('Banana porridge')).toBeTruthy();
   });

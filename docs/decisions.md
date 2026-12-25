@@ -4,6 +4,8 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | "Day bar" look: bottle green and wattle yellow, font Schibsted Grotesk, on every screen; replaces "Slate & sage" and Plus Jakarta Sans | Nick chose it from pictures of four other palettes and three new designs. Today now answers "does my day fit?" at a glance |
+| 25 Dec 2026 | On Today, the planning choices sit behind "Plan different meals" once a plan exists; swapping one meal still uses the last choices made there | A planned day is read far more often than it is planned again, and the choices pushed it past one screen |
 | 25 Dec 2026 | Batch portions are stored on their own (`batch_portions`), not in a plan; the day's plan is made around them when it is generated | Portions are for days that have no plan yet. Removing a batch leaves plans already made alone |
 | 25 Dec 2026 | A batch is cooked on the day it is saved, for up to 12 portions in the next 7 days, one portion per meal slot | The simplest version that covers cooking on Sunday for the week. The food safety dates need a real cooking day |
 | 25 Dec 2026 | The freezing warning is worked out from the dates and ingredients each time, with no "frozen" switch: more than 3 days after cooking, or 2 for rice and pasta. On the day, the app says to eat the portion only if it was frozen | A switch someone forgets to tap would give a wrong safety message |

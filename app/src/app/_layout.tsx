@@ -26,7 +26,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      {/* Wait for Plus Jakarta Sans, so text never flashes in the system font. */}
+      {/* Wait for Schibsted Grotesk, so text never flashes in the system font. */}
       {fontsLoaded ? (
         <AccountProvider>
           <Screens />

@@ -147,6 +147,6 @@ function makeStyles({ colors, typography, spacing }: Theme) {
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     body: { ...typography.body, color: colors.onBackground },
     muted: { ...typography.bodySmall, color: colors.onSurfaceMuted },
-    weight: { ...typography.titleSmall, color: colors.onBackground, fontVariant: ['tabular-nums'] },
+    weight: { ...typography.titleSmall, color: colors.onBackground },
   });
 }

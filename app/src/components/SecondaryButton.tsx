@@ -8,7 +8,7 @@ interface Props {
   disabled?: boolean;
 }
 
-/** A quieter action than the PrimaryButton (DESIGN.md: tonal, Slate Mist). */
+/** A quieter action than the PrimaryButton (DESIGN.md: tonal). */
 export function SecondaryButton({ label, onPress, disabled }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);

@@ -8,7 +8,7 @@ interface Props {
   disabled?: boolean;
 }
 
-/** The one main action on a screen (DESIGN.md: filled slate, 48dp tall). */
+/** The one main action on a screen (DESIGN.md: filled green, 48dp tall). */
 export function PrimaryButton({ label, onPress, disabled }: Props) {
   const theme = useTheme();
   const styles = makeStyles(theme);

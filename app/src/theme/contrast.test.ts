@@ -25,6 +25,7 @@ const textPairs: [keyof ColorScheme, keyof ColorScheme][] = [
   ['onBackground', 'surfaceVariant'],
   ['onSurfaceMuted', 'background'],
   ['onSurfaceMuted', 'surface'],
+  ['onSurfaceMuted', 'surfaceVariant'],
   ['primary', 'background'],
   ['primary', 'surface'],
   ['onPrimary', 'primary'],

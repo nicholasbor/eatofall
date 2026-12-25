@@ -1,21 +1,22 @@
-// Today (docs/product-spec.md, screen 3): the daily target, today's meals, and
-// the choices and button that generate them.
+// Today (docs/product-spec.md, screen 3): the day bar (planned calories and
+// macros against the target), today's meals, and the choices that generate them.
 
 import { router, useFocusEffect } from 'expo-router';
-import { Fragment, useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, Fragment, useCallback, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../api';
 import type { Batch, Flag, MealPlan, MealSource, Slot } from '../api';
 import { Card } from '../components/Card';
 import { ChipGroup, type ChipOption } from '../components/ChipGroup';
+import { DaySummary } from '../components/DaySummary';
 import { GoalEndCard } from '../components/GoalEndCard';
-import { MacroRow } from '../components/MacroRow';
+import { MealRow } from '../components/MealRow';
 import { Notice } from '../components/Notice';
 import { PrimaryButton } from '../components/PrimaryButton';
-import { RecipeRow } from '../components/RecipeRow';
 import { Screen } from '../components/Screen';
 import { SecondaryButton } from '../components/SecondaryButton';
+import { TextButton } from '../components/TextButton';
 import { TextField } from '../components/TextField';
 import { portionNote, portionsOn } from '../logic/batch';
 import { goalEnd } from '../logic/goalEnd';
@@ -69,6 +70,10 @@ export function TodayScreen() {
   const [source, setSource] = useState<MealSource>('pantry');
   const [ideas, setIdeas] = useState('');
   const [style, setStyle] = useState<'any' | 'batch'>('any');
+  // With meals already planned, the choices wait behind a button
+  const [choosing, setChoosing] = useState(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const justOpened = useRef(false);
   const [batches, setBatches] = useState<Batch[]>([]);
 
   /** Shows the day's plan and keeps a copy on the phone. */
@@ -133,6 +138,7 @@ export function TodayScreen() {
         swap,
       );
       setFlags(result.flags);
+      setChoosing(false);
       showPlan(await api.getMealPlan(today));
     } catch (e) {
       const problem = e instanceof api.ApiError ? e : null;
@@ -160,14 +166,29 @@ export function TodayScreen() {
       until: started + PLANNING_TIME_MS,
     });
     setChecking(false);
-    if (check.status === 'saved') showPlan(check.plan);
-    else {
+    if (check.status === 'saved') {
+      showPlan(check.plan);
+      setChoosing(false);
+    } else {
       const message =
         check.status === 'unknown'
           ? 'You’re offline, so we can’t tell if the new meals were saved. When you’re back online, pull down to refresh before planning again.'
           : 'The connection dropped before the new meals were ready. Please try again.';
       setError({ kind: 'error', message, meal });
     }
+  }
+
+  function onChoose() {
+    justOpened.current = true;
+    setChoosing(true);
+  }
+
+  /** Scrolls down to the planning choices once they're on screen after being opened. */
+  async function onChoicesLaidOut() {
+    if (!justOpened.current) return;
+    justOpened.current = false;
+    const still = await AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
+    scroll.current?.scrollToEnd({ animated: !still });
   }
 
   const target = account.profile ? dailyTarget(account.profile, today) : null;
@@ -182,15 +203,9 @@ export function TodayScreen() {
   const snackCount = plannedFor?.meals.filter((m) => m.slot === 'snack').length ?? 0;
 
   return (
-    <Screen title="Today" subtitle={longDate(today)} tab onRefresh={onRefresh} refreshing={refreshing}>
+    <Screen title={longDate(today)} quietTitle tab onRefresh={onRefresh} refreshing={refreshing} scrollRef={scroll}>
       {target?.ok ? (
-        <Card>
-          <View>
-            <Text style={styles.display}>{formatKcal(target.target_kcal)}</Text>
-            <Text style={styles.caption}>kcal target</Text>
-          </View>
-          <MacroRow macros={target.macros} />
-        </Card>
+        <DaySummary target={{ kcal: target.target_kcal, ...target.macros }} plan={plannedFor} />
       ) : end ? (
         <GoalEndCard end={end} today={today} />
       ) : (
@@ -206,29 +221,30 @@ export function TodayScreen() {
       {/* Above the meals, so it's seen before they are read */}
       {error?.kind === 'offline' ? <Notice text={error.message} /> : null}
 
+      {/* With no safe target, the meals' own numbers still show */}
+      {plannedFor && !target?.ok ? <DaySummary target={null} plan={plannedFor} /> : null}
+
       {plannedFor ? (
-        <View style={styles.meals}>
-          <Text style={styles.title} accessibilityRole="header">
-            Today’s meals
-          </Text>
+        <View>
           {plannedFor.meals.map((meal) => (
             // A Fragment groups the row and its message without adding a box around them
             <Fragment key={mealKey(meal)}>
-              <RecipeRow
+              <MealRow
                 recipe={meal.recipe}
+                slot={meal.slot}
                 label={slotLabel(meal.slot, meal.position, snackCount)}
                 note={meal.batch ? portionNote(meal.recipe, meal.batch.cooked_on, today) : undefined}
                 onSwap={target?.ok && !meal.batch ? () => void onGenerate(meal) : undefined}
                 swapping={planning === mealKey(meal)}
                 swapDisabled={planning !== null}
               />
-              {error?.meal === mealKey(meal) ? <ProblemNotice problem={error} /> : null}
+              {error?.meal === mealKey(meal) ? (
+                <View style={styles.underMeal}>
+                  <ProblemNotice problem={error} />
+                </View>
+              ) : null}
             </Fragment>
           ))}
-          <View style={styles.total}>
-            <Text style={styles.titleSmall}>Total {formatKcal(plannedFor.totals.kcal)} kcal</Text>
-            <MacroRow macros={plannedFor.totals} />
-          </View>
           {targetMoved ? (
             <Text style={styles.muted}>
               These meals were planned for {formatKcal(plannedFor.target.kcal)} kcal, before your target changed.
@@ -238,14 +254,15 @@ export function TodayScreen() {
       ) : null}
 
       {waiting.length > 0 ? (
-        <View style={styles.meals}>
-          <Text style={styles.title} accessibilityRole="header">
+        <View>
+          <Text style={[styles.title, styles.sectionTitle]} accessibilityRole="header">
             Batch portions for today
           </Text>
           {waiting.map((p) => (
-            <RecipeRow
+            <MealRow
               key={`${p.batch.batch_id} ${p.slot}`}
               recipe={p.batch.recipe}
+              slot={p.slot}
               label={capitalise(p.slot)}
               note={portionNote(p.batch.recipe, p.batch.cooked_on, today)}
             />
@@ -288,8 +305,15 @@ export function TodayScreen() {
         ) : (
           <ActivityIndicator color={theme.colors.primary} />
         )
-      ) : end ? null : ( // nothing to plan until the next goal is chosen
-        <View style={styles.planner}>
+      ) : end ? null : plannedFor && !choosing ? ( // nothing to plan until the next goal is chosen
+        <SecondaryButton label="Plan different meals" onPress={onChoose} disabled={!target?.ok} />
+      ) : (
+        <View style={styles.planner} onLayout={() => void onChoicesLaidOut()}>
+          {plannedFor ? (
+            <Text style={styles.title} accessibilityRole="header">
+              Plan different meals
+            </Text>
+          ) : null}
           <ChipGroup label="Cook with" options={SOURCES} selected={source} onSelect={setSource} />
           {source === 'pantry' && pantrySize === 0 ? (
             <>
@@ -318,13 +342,14 @@ export function TodayScreen() {
                 maxLength={api.MAX_IDEAS_LENGTH}
                 inputProps={{ returnKeyType: 'done' }}
               />
-              {plannedFor ? (
-                <SecondaryButton label="Plan different meals" onPress={() => void onGenerate()} disabled={!target?.ok} />
-              ) : (
-                <PrimaryButton label="Generate today’s meals" onPress={() => void onGenerate()} disabled={!target?.ok} />
-              )}
+              <PrimaryButton
+                label={plannedFor ? 'Generate new meals' : 'Generate today’s meals'}
+                onPress={() => void onGenerate()}
+                disabled={!target?.ok}
+              />
             </>
           )}
+          {plannedFor ? <TextButton label="Keep today’s meals" onPress={() => setChoosing(false)} /> : null}
         </View>
       )}
     </Screen>
@@ -345,14 +370,11 @@ function ProblemNotice({ problem }: { problem: Problem }) {
 
 function makeStyles({ colors, typography, spacing }: Theme) {
   return StyleSheet.create({
-    display: { ...typography.display, color: colors.onBackground },
-    caption: { ...typography.caption, color: colors.onSurfaceMuted },
     body: { ...typography.body, color: colors.onBackground },
     title: { ...typography.title, color: colors.onBackground },
-    titleSmall: { ...typography.titleSmall, color: colors.onBackground },
     muted: { ...typography.bodySmall, color: colors.onSurfaceMuted },
-    meals: { gap: spacing.md },
-    total: { gap: spacing.xs, paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
+    sectionTitle: { paddingBottom: spacing.md },
+    underMeal: { paddingBottom: spacing.lg },
     planner: { gap: spacing.lg },
     working: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     workingText: { ...typography.body, color: colors.onBackground, flex: 1 },

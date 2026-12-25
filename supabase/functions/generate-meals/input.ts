@@ -3,7 +3,7 @@
 // backend: the target is worked out here, never taken from the app.
 
 import { dailyTarget, type Profile } from "../_shared/logic/profile.ts";
-import { GenerateMealsRequest } from "./request.ts";
+import { GenerateMealsRequest, type Source } from "./request.ts";
 import type { Preferences } from "./types.ts";
 
 /** What get_account() returns. */
@@ -13,18 +13,29 @@ export interface Account {
   preferences: Preferences;
 }
 
-/** One row from get_pantry(). */
+/** A food to cook with: a row from get_pantry() or common_ingredients(). */
 export interface PantryItem {
-  pantry_item_id: number;
   food_id: number;
   name: string;
+}
+
+/** What the user asked for this time, from the request body. */
+export interface Wishes {
+  source: Source;
+  ideas: string;
 }
 
 export type InputResult =
   | { ok: true; request: GenerateMealsRequest }
   | { ok: false; error: "no_profile" | "target_blocked" | "empty_pantry"; message: string };
 
-export function buildInput(account: Account, pantry: PantryItem[], planDate: string): InputResult {
+/** `pantry` is the user's pantry, or the common ingredients when `wishes.source` is "any". */
+export function buildInput(
+  account: Account,
+  pantry: PantryItem[],
+  planDate: string,
+  wishes: Wishes = { source: "pantry", ideas: "" },
+): InputResult {
   if (!account.profile) {
     return { ok: false, error: "no_profile", message: "Fill in your profile first." };
   }
@@ -45,6 +56,7 @@ export function buildInput(account: Account, pantry: PantryItem[], planDate: str
     plan_date: planDate,
     target: { kcal: target.target_kcal, ...target.macros },
     ...account.settings,
+    ...wishes,
     pantry: pantry.map((i) => i.name),
     preferences: account.preferences,
   });

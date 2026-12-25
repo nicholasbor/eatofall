@@ -8,7 +8,7 @@ import { addMacros, deviation, divideMacros, roundMacros, totalOf, ZERO } from "
 import { BASICS, buildOffer } from "./pantry.ts";
 import { buildUserMessage, SYSTEM_PROMPT } from "./prompt.ts";
 import type { AiMeal, AiPlan } from "./recipeSchema.ts";
-import type { GenerateMealsRequest } from "./request.ts";
+import type { GenerateMealsRequest, Source } from "./request.ts";
 import { fitDay, kcalOnTarget, MACRO_TOLERANCE, roundGrams, scaleMeal } from "./scaling.ts";
 import { fitMacros } from "./macroFit.ts";
 import { pickReused } from "./reuse.ts";
@@ -24,9 +24,12 @@ export const MAX_AI_CALLS = 3;
 
 /**
  * What generatePlan needs: a checked request. Omit<...> & {...} means "the
- * request type, but with preferences as plain strings", so tests can build one easily.
+ * request type, but with preferences as plain strings, and source and ideas
+ * optional", so tests can build one easily.
  */
-export type PlanInput = Omit<GenerateMealsRequest, "preferences"> & { preferences: Preferences };
+export type PlanInput =
+  & Omit<GenerateMealsRequest, "preferences" | "source" | "ideas">
+  & { preferences: Preferences; source?: Source; ideas?: string };
 
 export type AiResult = { ok: true; plan: AiPlan } | { ok: false; error: string };
 
@@ -72,15 +75,20 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps, saved: SavedR
   // 1. Match the pantry (and basics) to foods, and drop anything excluded
   const matches = await deps.matchFoods([...req.pantry, ...BASICS]);
   const offer = buildOffer(req.pantry, matches, prefs);
+  // Flags tell the user about their own pantry items. The common ingredients
+  // aren't theirs, so there is nothing to tell.
+  const flags = req.source === "any" ? [] : offer.flags;
   const ingredients = [...offer.allowed.values()];
 
   if (!ingredients.some((i) => !i.basic)) {
     return {
       ok: false,
       error: "empty_pantry",
-      message: "None of the pantry items can be used. Check the flagged items.",
+      message: req.source === "any"
+        ? "Your food preferences leave nothing to cook with."
+        : "None of the pantry items can be used. Check the flagged items.",
       problems: [],
-      flags: offer.flags,
+      flags,
       ai_calls: 0,
     };
   }
@@ -88,13 +96,14 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps, saved: SavedR
   const ctx: DayContext = { req, deps, offer, ingredients };
 
   // 2. Fill what we can from saved recipes; the AI writes only the rest. If
-  //    that day doesn't work out, start again without them.
+  //    that day doesn't work out, start again without them. When the user says
+  //    what they feel like eating, saved recipes would ignore that, so skip them.
   const targets = slotTargets(req.target, req.meals_per_day, req.snacks_per_day);
-  const reused = pickReused(targets, saved, offer, prefs);
+  const reused = req.ideas ? [] : pickReused(targets, saved, offer, prefs);
   let used = 0;
   if (reused.length > 0) {
     const day = await buildDay(ctx, [], MEAL_AI_CALLS, reused);
-    if (day.ok && day.macroMisses.length === 0) return finish(day, offer.flags, req.target);
+    if (day.ok && day.macroMisses.length === 0) return finish(day, flags, req);
     used = day.ai_calls;
   }
 
@@ -103,7 +112,7 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps, saved: SavedR
   const attempt = await buildDay(ctx, [], Math.min(MEAL_AI_CALLS, MAX_AI_CALLS - used));
   const first = { ...attempt, ai_calls: used + attempt.ai_calls };
   if (!first.ok || first.macroMisses.length === 0 || first.ai_calls >= MAX_AI_CALLS) {
-    return finish(first, offer.flags, req.target);
+    return finish(first, flags, req);
   }
 
   const feedback = [
@@ -111,7 +120,7 @@ export async function generatePlan(req: PlanInput, deps: PlanDeps, saved: SavedR
     "Choose ingredients and amounts so each meal's protein, fat and carbs match its guide more closely.",
   ];
   const second = await buildDay(ctx, feedback, MAX_AI_CALLS - first.ai_calls);
-  return finish({ ...second, ai_calls: first.ai_calls + second.ai_calls }, offer.flags, req.target);
+  return finish({ ...second, ai_calls: first.ai_calls + second.ai_calls }, flags, req);
 }
 
 interface DayContext {
@@ -125,8 +134,17 @@ type DayResult =
   | { ok: true; meals: PlannedMeal[]; totals: Macros; deviation: Macros; macroMisses: string[]; ai_calls: number }
   | { ok: false; message: string; problems: string[]; ai_calls: number };
 
+/** What the user can do when no day works out. */
+function tryNext(req: PlanInput): string {
+  const options = [
+    ...(req.ideas ? ["change what you feel like eating"] : []),
+    ...(req.source === "any" ? [] : ["add more pantry items"]),
+  ];
+  return options.length > 0 ? `Try again, or ${options.join(" or ")}.` : "Try again.";
+}
+
 /** Turns a day into the final answer: a plan, or a failure if anything is still off. */
-function finish(day: DayResult, flags: Flag[], target: Macros): PlanResult {
+function finish(day: DayResult, flags: Flag[], req: PlanInput): PlanResult {
   if (!day.ok) {
     return {
       ok: false,
@@ -141,7 +159,7 @@ function finish(day: DayResult, flags: Flag[], target: Macros): PlanResult {
     return {
       ok: false,
       error: "generation_failed",
-      message: "Couldn't get protein, fat and carbs within 5% of your targets. Try again, or add more pantry items.",
+      message: `Couldn't get protein, fat and carbs within 5% of your targets. ${tryNext(req)}`,
       problems: [`The day came out ${day.macroMisses.join(", ")}`],
       flags,
       ai_calls: day.ai_calls,
@@ -150,7 +168,7 @@ function finish(day: DayResult, flags: Flag[], target: Macros): PlanResult {
   return {
     ok: true,
     meals: day.meals,
-    target,
+    target: req.target,
     totals: day.totals,
     deviation: day.deviation,
     flags,
@@ -180,7 +198,7 @@ async function buildDay(
 
   while (todo.length > 0 && aiCalls < budget) {
     aiCalls++;
-    const result = await deps.writeMeals(SYSTEM_PROMPT, buildUserMessage(todo, ingredients, prefs, feedback));
+    const result = await deps.writeMeals(SYSTEM_PROMPT, buildUserMessage(todo, ingredients, prefs, feedback, req));
     if (!result.ok) {
       feedback = [result.error];
       continue;
@@ -212,7 +230,7 @@ async function buildDay(
   if (todo.length > 0) {
     return {
       ok: false,
-      message: "Couldn't write meals that fit your pantry and target. Try again, or add more pantry items.",
+      message: `Couldn't write meals that fit your ${req.source === "any" ? "" : "pantry and "}target. ${tryNext(req)}`,
       problems: feedback,
       ai_calls: aiCalls,
     };

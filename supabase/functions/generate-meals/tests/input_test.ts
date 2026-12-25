@@ -18,7 +18,7 @@ const ACCOUNT: Account = {
   settings: { meals_per_day: 3, snacks_per_day: 1 },
   preferences: { ...NO_PREFS, exclude_group: ["lactose"] },
 };
-const PANTRY: PantryItem[] = [{ pantry_item_id: 1, food_id: 5, name: "brown rice" }];
+const PANTRY: PantryItem[] = [{ food_id: 5, name: "brown rice" }];
 
 Deno.test("the target is worked out from the saved profile", () => {
   const r = buildInput(ACCOUNT, PANTRY, TODAY);
@@ -46,4 +46,10 @@ Deno.test("the user's date may be a day either side of the server's", () => {
   assert(isUsersToday("2026-12-22", now));
   assert(isUsersToday("2026-12-20", now));
   assertEquals(isUsersToday("2026-12-24", now), false);
+});
+
+Deno.test("the source and ideas are passed on", () => {
+  const r = buildInput(ACCOUNT, PANTRY, TODAY, { source: "any", ideas: "tacos" });
+  assert(r.ok);
+  assertEquals([r.request.source, r.request.ideas], ["any", "tacos"]);
 });

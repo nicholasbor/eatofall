@@ -1,6 +1,6 @@
 # Data model (draft)
 
-Sixteen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth), so the schema moves unchanged to the self-built backend. The schema lives as SQL migration files in `supabase/migrations/`.
+Seventeen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth), so the schema moves unchanged to the self-built backend. The schema lives as SQL migration files in `supabase/migrations/`.
 
 | Table | Key columns | Purpose |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ Sixteen Postgres tables. All user data is keyed by `user_id` (from Supabase Auth
 | `foods` | food_id, source, source_key, name, search_name, fsanz_classification, is_raw, food_groups, energy_kj_per_100g, kcal_per_100g, protein_g_per_100g, fat_g_per_100g, carbs_g_per_100g, fibre_g_per_100g, lactose_g_per_100g, ingredients_text, popularity | FSANZ foods + packaged products from Open Food Facts (`source_key` = barcode), per 100 g; ingredients_text and popularity are for packaged products only; food_groups tags such as lactose (built in M2) |
 | `food_aliases` | alias, food_id | Common names mapped to foods; alias stored normalised (M2) |
 | `unit_conversions` | food_id, unit, grams | "1 egg" → 50 g (M2) |
+| `common_ingredients` | name, food_id | About 230 everyday supermarket foods the AI may use when a day is planned without the pantry; read through `common_ingredients()`, service_role only |
 | `food_group_tags` | tag, description | The allowed food group tags (M2) |
 | `food_group_rules` | rule_id, tag, classification_pattern, name_pattern, exclude_name_pattern | Rules that tag foods; `refresh_food_tags()` applies them (M2) |
 | `food_group_overrides` | source_key, tag, action, note | Adds or removes one tag on one food when the rules get it wrong (M2) |

@@ -85,7 +85,17 @@ insert into public.food_group_rules (tag, classification_pattern, name_pattern, 
 -- Single-food corrections, by FSANZ Public Food Key
 insert into public.food_group_overrides (source_key, tag, action, note) values
   ('F007384', 'lactose', 'remove', 'Potato, sebago, boiled: FSANZ lists 0.6 g lactose; potatoes have none'),
-  ('F007384', 'dairy',   'remove', 'Potato, sebago, boiled: as above');
+  ('F007384', 'dairy',   'remove', 'Potato, sebago, boiled: as above'),
+  -- Sauces and pastes whose FSANZ name doesn't say what is in them. Tagged by
+  -- what the usual supermarket versions contain.
+  ('F008029', 'dairy',     'add', 'Basil pesto: made with parmesan or similar'),
+  ('F006469', 'fish',      'add', 'Green curry paste: usually has fish sauce'),
+  ('F006469', 'shellfish', 'add', 'Green curry paste: usually has shrimp paste'),
+  ('F008008', 'soy',       'add', 'Hoisin sauce: made from soybeans'),
+  ('F008008', 'gluten',    'add', 'Hoisin sauce: usually has wheat'),
+  ('F008008', 'sesame',    'add', 'Hoisin sauce: usually has sesame'),
+  ('F005702', 'gluten',    'add', 'Soybean paste: often fermented with wheat or barley'),
+  ('F002921', 'soy',       'add', 'Dark chocolate: usually has soy lecithin');
 
 select public.refresh_food_tags() as foods_retagged;
 

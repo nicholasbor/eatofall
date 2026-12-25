@@ -1,19 +1,21 @@
-// Today (docs/product-spec.md, screen 3): the daily target, today's meals and
-// the button that generates them.
+// Today (docs/product-spec.md, screen 3): the daily target, today's meals, and
+// the choices and button that generate them.
 
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../api';
-import type { Flag, MealPlan } from '../api';
+import type { Flag, MealPlan, MealSource } from '../api';
 import { Card } from '../components/Card';
+import { ChipGroup, type ChipOption } from '../components/ChipGroup';
 import { MacroRow } from '../components/MacroRow';
 import { Notice } from '../components/Notice';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { RecipeRow } from '../components/RecipeRow';
 import { Screen } from '../components/Screen';
 import { SecondaryButton } from '../components/SecondaryButton';
+import { TextField } from '../components/TextField';
 import { dailyTarget } from '../logic/profile';
 import { capitalise, slotLabel } from '../logic/recipes';
 import { formatKcal } from '../logic/targetMessages';
@@ -21,6 +23,11 @@ import { longDate } from '../logic/today';
 import { messageFrom, useAccount } from '../state/AccountContext';
 import { useToday } from '../state/useToday';
 import { useTheme, type Theme } from '../theme';
+
+const SOURCES: ChipOption<MealSource>[] = [
+  { value: 'pantry', label: 'My pantry' },
+  { value: 'any', label: 'Any ingredients' },
+];
 
 export function TodayScreen() {
   const theme = useTheme();
@@ -35,6 +42,8 @@ export function TodayScreen() {
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [source, setSource] = useState<MealSource>('pantry');
+  const [ideas, setIdeas] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -65,7 +74,7 @@ export function TodayScreen() {
     setError(null);
     setFlags([]);
     try {
-      const result = await api.generateMeals(today);
+      const result = await api.generateMeals(today, { source, ideas: ideas.trim() });
       setFlags(result.flags);
       setPlan(await api.getMealPlan(today));
     } catch (e) {
@@ -147,15 +156,39 @@ export function TodayScreen() {
         ) : (
           <ActivityIndicator color={theme.colors.primary} />
         )
-      ) : pantrySize === 0 ? (
-        <>
-          <Text style={styles.body}>Add the food you have at home, and your meals will be made from it.</Text>
-          <PrimaryButton label="Add food to your pantry" onPress={() => router.navigate('/pantry')} />
-        </>
-      ) : plannedFor ? (
-        <SecondaryButton label="Plan different meals" onPress={onGenerate} disabled={!target?.ok} />
       ) : (
-        <PrimaryButton label="Generate today’s meals" onPress={onGenerate} disabled={!target?.ok} />
+        <View style={styles.planner}>
+          <ChipGroup label="Cook with" options={SOURCES} selected={source} onSelect={setSource} />
+          {source === 'pantry' && pantrySize === 0 ? (
+            <>
+              <Text style={styles.body}>
+                Your pantry is empty. Add the food you have at home, or cook with any ingredients.
+              </Text>
+              <PrimaryButton label="Add food to your pantry" onPress={() => router.navigate('/pantry')} />
+            </>
+          ) : (
+            <>
+              {source === 'any' ? (
+                <Text style={styles.muted}>
+                  Uses common supermarket ingredients, so you may need to shop. Your food preferences still apply.
+                </Text>
+              ) : null}
+              <TextField
+                label="What do you feel like? (optional)"
+                value={ideas}
+                onChangeText={setIdeas}
+                placeholder="e.g. tacos for dinner"
+                maxLength={api.MAX_IDEAS_LENGTH}
+                inputProps={{ returnKeyType: 'done' }}
+              />
+              {plannedFor ? (
+                <SecondaryButton label="Plan different meals" onPress={onGenerate} disabled={!target?.ok} />
+              ) : (
+                <PrimaryButton label="Generate today’s meals" onPress={onGenerate} disabled={!target?.ok} />
+              )}
+            </>
+          )}
+        </View>
       )}
     </Screen>
   );
@@ -171,6 +204,7 @@ function makeStyles({ colors, typography, spacing }: Theme) {
     muted: { ...typography.bodySmall, color: colors.onSurfaceMuted },
     meals: { gap: spacing.md },
     total: { gap: spacing.xs, paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
+    planner: { gap: spacing.lg },
     working: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     workingText: { ...typography.body, color: colors.onBackground, flex: 1 },
   });

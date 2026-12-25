@@ -88,7 +88,7 @@ Do these in order, because the functions need the new tables.
 3. **Turn off public sign-ups.** In the dashboard, open **Authentication → Sign In / Providers** and turn off **Allow new users to sign up**. The app has no sign-up screen, but without this anyone with the app's public key could make an account and spend the AI budget.
 4. **Make an account for each person:** **Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked.
 
-From M4, `generate-meals` takes only `{ "plan_date": "YYYY-MM-DD" }` and reads everything else from the database.
+From M4, `generate-meals` needs only `{ "plan_date": "YYYY-MM-DD" }` and reads the rest from the database. Two optional fields say how to plan the day (`docs/recipe-generation.md`, "Request").
 
 ## Packaged products
 
@@ -112,6 +112,19 @@ About 65,000 supermarket products from Open Food Facts. Do these in this order: 
 4. **Check.** Run `tests/packaged_product_tests.sql`: it should say **All packaged product tests passed**. Then `select count(*) from foods where source = 'open_food_facts';` should give 64830.
 
 **Refreshing them** (every few months, or when new products are missing): in `scripts/import-off`, run `npm run build-sql` (downloads 1.5 GB, takes a few minutes), then `npm run load`. Existing products are updated and new ones added.
+
+## Planning without the pantry
+
+"Any ingredients" on the Today screen. Do these in order, before using the new version of the app.
+
+1. **Database.** In the SQL editor, run `migrations/20261223100000_common_ingredients.sql`, then `seed/food_group_rules.sql` (again: it has new tags for pesto, hoisin and a few other sauces), then `seed/common_ingredients.sql`: it should say **Common ingredients loaded: 233**. Then run `tests/common_ingredients_tests.sql`: it should say **All common ingredient tests passed**.
+2. **Deploy the function**, from the repo root:
+
+   ```bash
+   npx supabase@3 functions deploy generate-meals --remote=ymlzgxjfiehgpqotjloh --use-api
+   ```
+
+To change the list, edit `seed/common_ingredients.sql` and run it again. No deploy needed.
 
 ### The shared calculator
 

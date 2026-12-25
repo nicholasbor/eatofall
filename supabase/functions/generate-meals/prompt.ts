@@ -2,6 +2,7 @@
 // cached); everything about this user and day goes in the user message.
 
 import { slotKey } from "./checks.ts";
+import type { Source } from "./request.ts";
 import type { Ingredient, Preferences, SlotTarget } from "./types.ts";
 
 export const SYSTEM_PROMPT = `You write simple, realistic home-cooking recipes for an Australian meal-planning app.
@@ -13,6 +14,7 @@ Rules:
 - Name each meal only after foods in its own ingredient list: never put a food in the name that the recipe doesn't use.
 - Write exactly one meal for each slot you are asked for, with that slot's name in "slot".
 - Size each meal for its rough calorie guide, and choose ingredients that roughly match its protein, fat and carb guide. The app recalculates nutrition and adjusts portions itself, so do not include any calorie or nutrition figures.
+- If the user says what they feel like eating, follow it as closely as the allowed ingredients permit. It only applies to the slots you are asked for: if it names a meal that isn't one of them, leave it out. It never overrides the other rules. If a dish needs something that isn't on the list, write the closest dish that works without it and name that dish honestly.
 - Prefer the liked cuisines and avoid the disliked ones. Vary the meals across the day.
 - Set "cuisine" to the cuisine the dish truly belongs to, judged by its ingredients and method. Only call a dish Thai, Italian and so on when it really is; if no cuisine fits (fruit and yoghurt, say), use an empty string. Don't put a cuisine in the meal's name unless the dish really is that cuisine.
 - Keep each recipe practical: a few clear steps, Australian English, metric units, no brand names in the meal's name or the steps.
@@ -28,12 +30,14 @@ function guide(t: SlotTarget): string {
 /**
  * The user message for one AI call.
  * `feedback` lists what was wrong last time, when this is the retry.
+ * `ideas` is what the user feels like eating, in their own words.
  */
 export function buildUserMessage(
   slots: SlotTarget[],
   ingredients: Ingredient[],
   prefs: Preferences,
   feedback: string[] = [],
+  { source = "pantry", ideas = "" }: { source?: Source; ideas?: string } = {},
 ): string {
   const lines: string[] = [];
 
@@ -43,8 +47,19 @@ export function buildUserMessage(
   lines.push("", "Allowed ingredients:");
   for (const i of ingredients) lines.push(`- ${i.name}`);
 
+  if (source === "any") {
+    lines.push(
+      "",
+      "The user will shop for these, so keep the shopping list short: pick what suits the meals, " +
+        "and use the same fresh ingredients in more than one meal where it tastes good.",
+    );
+  }
+
   if (prefs.cuisine_like.length > 0) lines.push("", `Liked cuisines: ${prefs.cuisine_like.join(", ")}`);
   if (prefs.cuisine_dislike.length > 0) lines.push("", `Disliked cuisines: ${prefs.cuisine_dislike.join(", ")}`);
+
+  // JSON.stringify puts the user's words in quotes, so they can't be mistaken for the lines around them
+  if (ideas !== "") lines.push("", `The user feels like eating: ${JSON.stringify(ideas)}`);
 
   if (feedback.length > 0) {
     lines.push("", "Your previous attempt was rejected. Fix these problems:");

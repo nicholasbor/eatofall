@@ -29,6 +29,8 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [x] Saved and liked recipes are reused before calling the AI
   - [x] Sign-in, set-up, Today, Pantry, Meal detail, Saved recipes, Settings, Food preferences and About screens
   - [x] Packaged products (brought forward from V3): migration `20261222130000_packaged_products.sql`, import script `scripts/import-off`, search by name, barcode scanner
+  - [x] Plan without the pantry, and say what you feel like eating: migration `20261223100000_common_ingredients.sql`, `seed/common_ingredients.sql`, choices on Today
+  - [ ] Turn on planning without the pantry (`supabase/README.md`, "Planning without the pantry")
   - [ ] Turn on packaged products: migration, deploy both functions, load the products (`supabase/README.md`, "Packaged products")
   - [ ] Run the migration, deploy both functions, turn off sign-ups and make the accounts (`supabase/README.md`, "M4")
   - [ ] Try it on a phone with Expo Go

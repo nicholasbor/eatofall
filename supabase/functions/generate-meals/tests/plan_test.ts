@@ -279,3 +279,56 @@ Deno.test("if a day with saved recipes misses the macros, it starts again withou
   assertEquals(r.ai_calls, 1);
   assertEquals(r.meals.every((m) => m.origin_recipe_id === null), true);
 });
+
+// --- What the user feels like, and planning without the pantry ---------------
+
+Deno.test("the user's ideas reach the AI, on every call", async () => {
+  const deps = fakeDeps([answer(BREAKFAST), answer(LUNCH, DINNER, SNACK)]);
+  const r = await generatePlan({ ...REQUEST, ideas: 'rice "bowls" for dinner' }, deps);
+  assert(r.ok, JSON.stringify(r));
+  for (const prompt of deps.prompts) {
+    assertStringIncludes(prompt, 'The user feels like eating: "rice \\"bowls\\" for dinner"');
+  }
+});
+
+Deno.test("without ideas, the AI isn't told about any", async () => {
+  const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK)]);
+  await generatePlan(REQUEST, deps);
+  assertEquals(deps.prompts[0].includes("feels like"), false);
+  assertEquals(deps.prompts[0].includes("shop"), false);
+});
+
+Deno.test("saved recipes are skipped when the user says what they feel like", async () => {
+  const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK)]);
+  const r = await generatePlan({ ...REQUEST, ideas: "chicken" }, deps, [saved(11, BREAKFAST), saved(12, DINNER)]);
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.meals.every((m) => m.origin_recipe_id === null), true);
+});
+
+Deno.test("without the pantry: exclusions still apply, but nothing is flagged as left out", async () => {
+  const req: PlanInput = { ...REQUEST, source: "any", preferences: { ...NO_PREFS, exclude_group: ["lactose"] } };
+  const noMilk: AiMeal = {
+    ...BREAKFAST,
+    ingredients: [{ name: "rolled oats", grams: 80 }, { name: "banana", grams: 100 }, { name: "almonds", grams: 15 }],
+  };
+  const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK), answer(noMilk)]);
+  const r = await generatePlan(req, deps);
+  assertEquals(deps.prompts[0].includes("- milk"), false);
+  assertStringIncludes(deps.prompts[0], "keep the shopping list short");
+  assertStringIncludes(deps.prompts[1], '"milk" is not one of the allowed ingredients');
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.flags, []);
+});
+
+Deno.test("when no day works out, the advice fits what the user chose", async () => {
+  const message = async (change: Partial<PlanInput>) => {
+    const r = await generatePlan({ ...REQUEST, ...change }, fakeDeps([answer(), answer()]));
+    return r.ok ? "" : r.message;
+  };
+  assertStringIncludes(await message({}), "pantry and target. Try again, or add more pantry items.");
+  assertStringIncludes(await message({ source: "any" }), "your target. Try again.");
+  assertStringIncludes(
+    await message({ source: "any", ideas: "cake" }),
+    "Try again, or change what you feel like eating.",
+  );
+});

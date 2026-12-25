@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { Text } from 'react-native';
 
 import * as api from '../api';
+import { addDays } from '../logic/target';
 import { AccountProvider, useAccountState } from '../state/AccountContext';
 import { ACCOUNT, PLAN, PROFILE, RECIPE, renderScreen } from '../testing/renderScreen';
 import { PantryScreen } from './PantryScreen';
@@ -138,6 +139,54 @@ describe('Today', () => {
     expect(screen.queryByText('Generate today’s meals')).toBeNull();
   });
 
+  it('shows the meals when the connection dropped but the plan was saved', async () => {
+    mock.generateMeals.mockImplementation(async () => {
+      mock.getMealPlan.mockResolvedValue(PLAN);
+      throw new api.ApiError('network', 'Can’t reach EATOFALL.');
+    });
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Generate today’s meals'));
+    expect(await screen.findByText('Banana porridge')).toBeTruthy();
+    expect(screen.queryByText('Can’t reach EATOFALL.')).toBeNull();
+    expect(mock.generateMeals).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps today’s meals readable with no internet', async () => {
+    mock.getMealPlan.mockResolvedValueOnce(PLAN);
+    const online = await renderScreen(<TodayScreen />);
+    await screen.findByText('Banana porridge');
+    await online.unmount();
+
+    const offline = new api.ApiError('network', 'Can’t reach EATOFALL.');
+    mock.getMealPlan.mockRejectedValue(offline);
+    mock.getPantry.mockRejectedValue(offline);
+    mock.getRecipe.mockRejectedValue(offline);
+    const today = await renderScreen(<TodayScreen />);
+    expect(await screen.findByText('Banana porridge')).toBeTruthy();
+    expect(await screen.findByText(/You’re offline. These are the meals saved on this phone/)).toBeTruthy();
+    await today.unmount();
+
+    await renderScreen(<RecipeScreen recipeId={RECIPE.recipe_id} />);
+    expect(await screen.findByText('Simmer the oats')).toBeTruthy();
+  });
+
+  it('never shows an old day’s meals, or another user’s, from the phone', async () => {
+    mock.getMealPlan.mockRejectedValue(new api.ApiError('network', 'Can’t reach EATOFALL.'));
+    await AsyncStorage.setItem(
+      'eatofall.plan.v1',
+      JSON.stringify({ userId: 'user-1', plan: { ...PLAN, plan_date: '2020-01-01' } }),
+    );
+    const first = await renderScreen(<TodayScreen />);
+    expect(await screen.findByText('Can’t reach EATOFALL.')).toBeTruthy();
+    expect(screen.queryByText('Banana porridge')).toBeNull();
+    await first.unmount();
+
+    await AsyncStorage.setItem('eatofall.plan.v1', JSON.stringify({ userId: 'user-2', plan: PLAN }));
+    await renderScreen(<TodayScreen />);
+    expect(await screen.findByText('Can’t reach EATOFALL.')).toBeTruthy();
+    expect(screen.queryByText('Banana porridge')).toBeNull();
+  });
+
   it('plans from the pantry unless told otherwise', async () => {
     mock.generateMeals.mockResolvedValue({ plan_id: 1, flags: [] });
     await renderScreen(<TodayScreen />);
@@ -155,8 +204,31 @@ describe('Today', () => {
     expect(mock.generateMeals).toHaveBeenCalledWith(PLAN.plan_date, { source: 'any', ideas: 'tacos for dinner' });
   });
 
+  it('offers maintenance when the goal weight is reached', async () => {
+    const goal = { type: 'lose_fat' as const, goal_weight_kg: 80, goal_date: '2999-01-01' };
+    const profile = { ...PROFILE, goal, custom_macros: null };
+    mock.saveProfile.mockResolvedValue(ACCOUNT);
+    await renderScreen(<TodayScreen />, { ...ACCOUNT, profile });
+    expect(await screen.findByText('You’ve reached your goal weight')).toBeTruthy();
+    expect(screen.queryByText('Generate today’s meals')).toBeNull();
+    await fireEvent.press(screen.getByText('Switch to Maintenance'));
+    expect(mock.saveProfile).toHaveBeenCalledWith({ ...profile, goal: { type: 'maintenance' } }, PLAN.plan_date);
+    expect(await screen.findByText('2,520')).toBeTruthy(); // the new target
+  });
+
+  it('offers maintenance or a new goal when the date has passed', async () => {
+    const goal = { type: 'lose_fat' as const, goal_weight_kg: 75, goal_date: '2020-01-01' };
+    mock.saveProfile.mockRejectedValue(new api.ApiError('network', 'Can’t reach EATOFALL.'));
+    await renderScreen(<TodayScreen />, { ...ACCOUNT, profile: { ...PROFILE, goal } });
+    expect(await screen.findByText('Your goal date has passed')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Switch to Maintenance'));
+    expect(await screen.findByText('Can’t reach EATOFALL.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Set a new goal'));
+    expect(router.push).toHaveBeenCalledWith('/profile');
+  });
+
   it('blocks generating when the goal is no longer safe', async () => {
-    const past = { type: 'lose_fat' as const, goal_weight_kg: 75, goal_date: '2020-01-01' };
+    const past = { type: 'lose_fat' as const, goal_weight_kg: 60, goal_date: addDays(PLAN.plan_date, 1) };
     await renderScreen(<TodayScreen />, { ...ACCOUNT, profile: { ...PROFILE, goal: past } });
     expect(await screen.findByText('Your goal needs an update')).toBeTruthy();
     await fireEvent.press(await screen.findByText('Generate today’s meals'));
@@ -207,7 +279,7 @@ describe('Pantry', () => {
 describe('Recipe', () => {
   it('scales ingredients with the servings, but not the nutrition', async () => {
     mock.getRecipe.mockResolvedValue(RECIPE);
-    await render(<RecipeScreen recipeId={7} />);
+    await renderScreen(<RecipeScreen recipeId={7} />);
     expect(await screen.findByText('80 g')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('More servings'));
     expect(screen.getByText('2 servings')).toBeTruthy();
@@ -218,7 +290,7 @@ describe('Recipe', () => {
   it('likes without changing the saved mark', async () => {
     mock.getRecipe.mockResolvedValue({ ...RECIPE, saved: true });
     mock.markRecipe.mockResolvedValue({ ...RECIPE, saved: true, liked: true });
-    await render(<RecipeScreen recipeId={7} />);
+    await renderScreen(<RecipeScreen recipeId={7} />);
     await fireEvent.press(await screen.findByLabelText('Like'));
     expect(mock.markRecipe).toHaveBeenCalledWith(7, { liked: true, saved: true });
     expect(await screen.findByLabelText('Unlike')).toBeTruthy();

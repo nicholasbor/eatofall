@@ -9,6 +9,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import * as api from '../api';
 import type { Account } from '../api';
 import { cacheAccount, clearCachedAccount, loadCachedAccount } from '../storage/accountStorage';
+import { clearCachedPlan } from '../storage/planStorage';
 
 export type AccountState =
   | { status: 'loading' }
@@ -18,6 +19,8 @@ export type AccountState =
 
 interface AccountContextValue {
   state: AccountState;
+  /** The signed-in user's id; null when nobody is (or we don't know yet). */
+  userId: string | null;
   /** Stores the newer account that a save returned. */
   setAccount: (account: Account) => void;
   /** Loads the account again, e.g. after a failed start. */
@@ -73,11 +76,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   );
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const signOut = useCallback(async () => {
-    await clearCachedAccount().catch(() => undefined);
+    await Promise.all([clearCachedAccount(), clearCachedPlan()]).catch(() => undefined);
     await api.signOut();
   }, []);
 
-  const value = useMemo(() => ({ state, setAccount, reload, signOut }), [state, setAccount, reload, signOut]);
+  const value = useMemo(
+    () => ({ state, userId: userId ?? null, setAccount, reload, signOut }),
+    [state, userId, setAccount, reload, signOut],
+  );
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
 
@@ -88,10 +94,10 @@ export function useAccountState(): AccountContextValue {
 }
 
 /** For screens that only show once the account has loaded. */
-export function useAccount(): { account: Account; setAccount: (account: Account) => void } {
-  const { state, setAccount } = useAccountState();
-  if (state.status !== 'ready') throw new Error('useAccount was used before the account loaded');
-  return { account: state.account, setAccount };
+export function useAccount(): { userId: string; account: Account; setAccount: (account: Account) => void } {
+  const { state, userId, setAccount } = useAccountState();
+  if (state.status !== 'ready' || userId === null) throw new Error('useAccount was used before the account loaded');
+  return { userId, account: state.account, setAccount };
 }
 
 /** The message to show for any failed call. */

@@ -53,13 +53,18 @@ function sourceLines(ingredients: Ingredient[]): string[] {
  * The user message for one AI call.
  * `feedback` lists what was wrong last time, when this is the retry.
  * `ideas` is what the user feels like eating, in their own words.
+ * `recent_meals` are the names of meals planned lately, to avoid.
  */
 export function buildUserMessage(
   slots: SlotTarget[],
   ingredients: Ingredient[],
   prefs: Preferences,
   feedback: string[] = [],
-  { source = "pantry", ideas = "" }: { source?: Source; ideas?: string } = {},
+  { source = "pantry", ideas = "", recent_meals = [] }: {
+    source?: Source;
+    ideas?: string;
+    recent_meals?: string[];
+  } = {},
 ): string {
   const lines: string[] = [];
 
@@ -85,6 +90,16 @@ export function buildUserMessage(
 
   // JSON.stringify puts the user's words in quotes, so they can't be mistaken for the lines around them
   if (ideas !== "") lines.push("", `The user feels like eating: ${JSON.stringify(ideas)}`);
+
+  if (recent_meals.length > 0) {
+    lines.push(
+      "",
+      `Already planned lately, so write clearly different meals: ${
+        recent_meals.map((name) => JSON.stringify(name)).join(", ")
+      }`,
+      "A new name for the same dish doesn't count. What the user feels like eating comes first, if it asks for one of these.",
+    );
+  }
 
   if (feedback.length > 0) {
     lines.push("", "Your previous attempt was rejected. Fix these problems:");

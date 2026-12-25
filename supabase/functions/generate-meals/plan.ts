@@ -26,11 +26,12 @@ export const MAX_AI_CALLS = 3;
 /**
  * What generatePlan needs: a checked request. Omit<...> & {...} means "the
  * request type, but with preferences as plain strings, and source, ideas and
- * min_kcal optional", so tests can build one easily.
+ * min_kcal optional", so tests can build one easily. `recent_meals` are the
+ * names of meals planned lately, for the AI to avoid.
  */
 export type PlanInput =
   & Omit<GenerateMealsRequest, "preferences" | "source" | "ideas" | "min_kcal">
-  & { preferences: Preferences; source?: Source; ideas?: string; min_kcal?: number };
+  & { preferences: Preferences; source?: Source; ideas?: string; min_kcal?: number; recent_meals?: string[] };
 
 export type AiResult = { ok: true; plan: AiPlan } | { ok: false; error: string };
 

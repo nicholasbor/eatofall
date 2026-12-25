@@ -407,3 +407,19 @@ Deno.test("a day under the safe minimum is never accepted, even within 5% of the
   assert(!refused.ok);
   assertStringIncludes(refused.message, "below your safe minimum of 2,120 kcal");
 });
+
+Deno.test("the AI is told which meals the user has had lately, on every call", async () => {
+  const deps = fakeDeps([answer(BREAKFAST), answer(LUNCH, DINNER, SNACK)]);
+  await generatePlan({ ...REQUEST, recent_meals: ["Chicken fried rice", 'Oats "deluxe"'] }, deps);
+  assertEquals(deps.prompts.length, 2);
+  for (const prompt of deps.prompts) {
+    assertStringIncludes(prompt, 'Already planned lately, so write clearly different meals: "Chicken fried rice"');
+    assertStringIncludes(prompt, '"Oats \\"deluxe\\""');
+  }
+});
+
+Deno.test("with no recent meals, the AI isn't told about any", async () => {
+  const deps = fakeDeps([answer(BREAKFAST, LUNCH, DINNER, SNACK)]);
+  await generatePlan(REQUEST, deps);
+  assertEquals(deps.prompts[0].includes("Already planned"), false);
+});

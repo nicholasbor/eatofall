@@ -13,12 +13,14 @@ import { Notice } from '../components/Notice';
 import { Screen } from '../components/Screen';
 import { capitalise, formatGrams, gramsForServings, MAX_SERVINGS } from '../logic/recipes';
 import { formatKcal } from '../logic/targetMessages';
-import { messageFrom } from '../state/AccountContext';
+import { messageFrom, useAccount } from '../state/AccountContext';
+import { loadCachedRecipe } from '../storage/planStorage';
 import { useTheme, type Theme } from '../theme';
 
 export function RecipeScreen({ recipeId }: { recipeId: number }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const { userId } = useAccount();
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [servings, setServings] = useState(1);
   const [error, setError] = useState<string | null>(null);
@@ -29,9 +31,13 @@ export function RecipeScreen({ recipeId }: { recipeId: number }) {
     try {
       setRecipe(await api.getRecipe(recipeId));
     } catch (e) {
-      setError(messageFrom(e));
+      // Today's recipes are kept on the phone, so they still open with no internet
+      const offline = e instanceof api.ApiError && e.code === 'network';
+      const cached = offline ? await loadCachedRecipe(userId, recipeId).catch(() => null) : null;
+      if (cached) setRecipe(cached);
+      else setError(messageFrom(e));
     }
-  }, [recipeId]);
+  }, [recipeId, userId]);
 
   useEffect(() => {
     void load();

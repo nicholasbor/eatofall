@@ -10,7 +10,16 @@
 import { withSupabase } from "@supabase/server";
 import { claudeWriter, MODEL } from "./claude.ts";
 import { isUsersToday } from "../_shared/today.ts";
-import { failGeneration, loadAccount, loadFoods, loadReusable, matchFoods, savePlan, startGeneration } from "./db.ts";
+import {
+  failGeneration,
+  loadAccount,
+  loadFoods,
+  loadRecentMeals,
+  loadReusable,
+  matchFoods,
+  savePlan,
+  startGeneration,
+} from "./db.ts";
 import { buildInput, type PantryItem } from "./input.ts";
 import { planDay, prepareDay } from "./plan.ts";
 import { GenerateMealsBody } from "./request.ts";
@@ -60,7 +69,12 @@ Deno.serve(
       // Ingredients that can't reach the target stop here: no AI call, and no try used up
       prepared = await prepareDay(input.request, (names) => matchFoods(ctx.supabaseAdmin, names, pantry));
       if (!prepared.ok) return json(prepared, 422);
-      saved = await loadReusable(ctx.supabase, plan_date);
+      let recent_meals: string[];
+      [saved, recent_meals] = await Promise.all([
+        loadReusable(ctx.supabase, plan_date),
+        loadRecentMeals(ctx.supabase, plan_date),
+      ]);
+      prepared.ctx = { ...prepared.ctx, req: { ...prepared.ctx.req, recent_meals } };
     } catch (err) {
       console.error(err);
       return json({ error: "server_error" }, 500);

@@ -4,6 +4,7 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | A planned day may never be below the user's safe minimum (TDEE less the maximum deficit), even when it is within 5% of the target | With a goal at the earliest safe date, the target is the minimum, so −5% would have been unsafe |
 | 25 Dec 2026 | Someone already under BMI 18.5 can only choose Maintenance, and no target (custom macros included) can go below their TDEE | Body recomposition and custom macros could still give them a deficit |
 | 25 Dec 2026 | Ingredient amounts and egg counts are removed from recipe steps by code, as well as asking the AI to leave them out | The code changes amounts to hit the target, so "add 150 g chicken" went out of date. The ingredient list always has the right amounts |
 | 25 Dec 2026 | Recipe steps are checked for foods that aren't in the ingredient list, using a dictionary of food words (`steps.ts`) matched longest first | "Stir in butter" got past the dairy exclusion. A plain word search would reject coconut milk and butter beans. A food missing from the dictionary can still slip through, so the allergy note stays |

@@ -394,3 +394,16 @@ Deno.test("a planned meal has no gram amounts in its steps", async () => {
   assert(r.ok, JSON.stringify(r));
   assertEquals(r.meals[1].steps, ["Cook rice", "Pan-fry the chicken in the oil"]);
 });
+
+Deno.test("a day under the safe minimum is never accepted, even within 5% of the target", async () => {
+  const again = () => answer(BREAKFAST, LUNCH, DINNER, SNACK);
+  const run = (min_kcal: number) => generatePlan({ ...REQUEST, min_kcal }, fakeDeps([again(), again(), again()]));
+  // Without a minimum these meals land at about 2,050 kcal, so 2,080 needs the fit to aim higher
+  const higher = await run(2080);
+  assert(higher.ok, JSON.stringify(higher));
+  assert(higher.totals.kcal >= 2080, `${higher.totals.kcal}`);
+  // Nothing within 5% of 2,000 can reach 2,120, so the day is refused with the reason
+  const refused = await run(2120);
+  assert(!refused.ok);
+  assertStringIncludes(refused.message, "below your safe minimum of 2,120 kcal");
+});

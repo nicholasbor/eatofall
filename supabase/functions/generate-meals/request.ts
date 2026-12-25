@@ -46,6 +46,8 @@ export const GenerateMealsRequest = z
       fat_g: z.number().min(0).max(400),
       carbs_g: z.number().min(0).max(1000),
     }),
+    /** The user's safe minimum for a day. A plan below it is refused, even within 5% of the target. */
+    min_kcal: z.number().min(0).max(MAX_DAILY_KCAL).default(0),
     meals_per_day: z.number().int().min(1).max(3),
     snacks_per_day: z.number().int().min(0).max(3),
     source: Source.default("pantry"),

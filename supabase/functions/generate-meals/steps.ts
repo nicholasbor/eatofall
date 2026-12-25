@@ -151,7 +151,8 @@ export function stepProblems(steps: string[], items: CheckedItem[], prefs: Prefe
 }
 
 const NUMBER = String.raw`(?:\d+(?:[.,/]\d+)?|\d*\s?[½¼¾⅓⅔])`;
-const UNIT = String.raw`(?:kg|g|gm|grams?|kilograms?|ml|millilitres?|l|litres?|oz|ounces?|cups?|tbsps?|tablespoons?|tsps?|teaspoons?)`;
+const UNIT = String
+  .raw`(?:kg|g|gm|grams?|kilograms?|ml|millilitres?|l|litres?|oz|ounces?|cups?|tbsps?|tablespoons?|tsps?|teaspoons?)`;
 /** "150 g", "80g", "1-2 tbsp", "1/2 cup", "a tablespoon", "half a cup" */
 const AMOUNT = String.raw`(?<![\w½¼¾⅓⅔])(?:${NUMBER}(?:\s?(?:-|–|to)\s?${NUMBER})?\s?${UNIT}|` +
   String.raw`(?:half an?|one|two|three)\s(?:heaped\s|level\s)?(?:cups?|tablespoons?|teaspoons?)|` +

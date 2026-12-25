@@ -55,6 +55,7 @@ export function buildInput(
   const parsed = GenerateMealsRequest.safeParse({
     plan_date: planDate,
     target: { kcal: target.target_kcal, ...target.macros },
+    min_kcal: target.details.range.min_target_kcal,
     ...account.settings,
     ...wishes,
     pantry: pantry.map((i) => i.name),

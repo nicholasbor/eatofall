@@ -82,9 +82,10 @@ export interface DayRun {
   result: PlanResult;
 }
 
-export function runDays(): Promise<DayRun[]> {
+/** `min_kcal` gives each day a safe minimum, worked out from its target. */
+export function runDays(min_kcal: (day: FakeDay) => number = () => 0): Promise<DayRun[]> {
   return Promise.all(DAYS.map(async (day) => {
-    const request = toRequest(day);
+    const request = { ...toRequest(day), min_kcal: min_kcal(day) };
     return { day, request, result: await generatePlan(request, scriptedAi(day)) };
   }));
 }

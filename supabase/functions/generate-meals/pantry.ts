@@ -1,7 +1,7 @@
 // Works out which ingredients the AI may use: the pantry items we found in the
 // nutrition database, minus anything the user excludes (CLAUDE.md rule 8).
 
-import { containsTerm, normaliseName } from "./names.ts";
+import { containsTerm, normaliseName } from "../_shared/names.ts";
 import type { Flag, Food, Ingredient, Preferences } from "./types.ts";
 
 /** Always allowed, even when not in the pantry ("plus basics like salt, pepper, water"). */

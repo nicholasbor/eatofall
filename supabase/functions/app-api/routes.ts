@@ -10,6 +10,7 @@
 //   DELETE /pantry/{id}             remove an item
 //   GET    /foods?q=chick           food search for the autocomplete
 //   GET    /foods?barcode=93...     the packaged product with that barcode, as a list of 0 or 1
+//   GET    /foods?exclude=nuts      does a food to leave out match anything? If not, close spellings
 //   GET    /plans/{YYYY-MM-DD}      that day's current plan, or null
 //   GET    /recipes                 liked and saved recipes
 //   GET    /recipes/{id}            one recipe
@@ -19,6 +20,7 @@ import type { z } from "zod";
 import { dailyTarget, type Profile, weighedOn } from "../_shared/logic/profile.ts";
 import { isUsersToday } from "../_shared/today.ts";
 import { cleanBarcode } from "./barcode.ts";
+import { checkExclusion } from "./exclusions.ts";
 import { IsoDate, MarkBody, PantryBody, PreferencesBody, ProfileBody, SettingsBody } from "./requests.ts";
 
 export interface ApiRequest {
@@ -128,6 +130,15 @@ export async function handle(req: ApiRequest, deps: ApiDeps): Promise<ApiRespons
         if (scanned !== null) {
           const barcode = cleanBarcode(scanned);
           return ok(barcode ? await asBackend("food_by_barcode", { p_barcode: barcode }) : []);
+        }
+        const excluded = req.query.get("exclude")?.trim().slice(0, 100);
+        if (excluded) {
+          const search = async (p_query: string, p_limit: number) =>
+            ((await asBackend("search_foods", { p_query, p_limit })) ?? []) as { name: string; food_name: string }[];
+          const check = checkExclusion(excluded, await search(excluded, 25));
+          if (check.matches || check.suggestions.length > 0) return ok(check);
+          // The search misses some typos ("avacado"), so look for close spellings among foods that start the same way
+          return ok(checkExclusion(excluded, await search(excluded.slice(0, 2), 200)));
         }
         const q = (req.query.get("q") ?? "").trim().slice(0, 100);
         return ok(q.length < 2 ? [] : await asBackend("search_foods", { p_query: q, p_limit: 10 }));

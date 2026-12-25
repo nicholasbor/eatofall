@@ -126,3 +126,10 @@ Deno.test("someone else's recipe and an unknown food are 'not found'", async () 
   const noFood = fakeDeps({ add_pantry_item: Object.assign(new Error("fk"), { code: "23503" }) });
   assertEquals((await handle(request("POST /pantry", { food_id: 1, name: "x" }), noFood)).status, 404);
 });
+
+Deno.test("checking a food to leave out searches for it and suggests a close spelling", async () => {
+  const deps = fakeDeps({ search_foods: [{ name: "mushroom", food_name: "Mushroom, common, fresh, raw" }] });
+  const r = await handle(request("GET /foods?exclude=mushrom"), deps);
+  assertEquals(r.body, { matches: false, suggestions: ["mushroom"] });
+  assertEquals(deps.calls, [{ as: "backend", name: "search_foods", args: { p_query: "mushrom", p_limit: 25 } }]);
+});

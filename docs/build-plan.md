@@ -31,7 +31,8 @@ Five milestones to a working MVP on both phones, roughly 4–8 weeks of evenings
   - [x] Packaged products (brought forward from V3): migration `20261222130000_packaged_products.sql`, import script `scripts/import-off`, search by name, barcode scanner
   - [x] Plan without the pantry, and say what you feel like eating: migration `20261223100000_common_ingredients.sql`, `seed/common_ingredients.sql`, choices on Today
   - [x] Make generation succeed more often: better macro fit, only the worst meals rewritten, unreachable pantries caught first, failures explained in the app
-  - [ ] Deploy `generate-meals` again for the line above (no SQL needed)
+  - [x] Safety gaps closed: recipe steps checked, no deficit under BMI 18.5, no day below the safe minimum, amounts kept out of steps, warning for a food to leave out that matches nothing
+  - [ ] Deploy `generate-meals` and `app-api` again for the two lines above (no SQL needed)
   - [ ] Turn on planning without the pantry (`supabase/README.md`, "Planning without the pantry")
   - [ ] Turn on packaged products: migration, deploy both functions, load the products (`supabase/README.md`, "Packaged products")
   - [ ] Run the migration, deploy both functions, turn off sign-ups and make the accounts (`supabase/README.md`, "M4")

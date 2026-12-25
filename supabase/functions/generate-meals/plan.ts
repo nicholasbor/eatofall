@@ -14,7 +14,7 @@ import type { GenerateMealsRequest, Source } from "./request.ts";
 import { KCAL_TOLERANCE, MACRO_TOLERANCE, scaleMeal } from "./scaling.ts";
 import { pickReused } from "./reuse.ts";
 import { chooseRewrites, guideFor } from "./rewrite.ts";
-import { normaliseName } from "./names.ts";
+import { normaliseName } from "../_shared/names.ts";
 import { withoutAmounts } from "./steps.ts";
 import { slotTargets } from "./slots.ts";
 import type { CheckedItem } from "./checks.ts";

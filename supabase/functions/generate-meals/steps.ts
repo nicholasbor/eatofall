@@ -7,7 +7,7 @@
 // beans" are beans. Every food found must belong to an ingredient in the
 // recipe. Words that aren't in the dictionary are ignored.
 
-import { containsPhrase, containsTerm, nameWords } from "./names.ts";
+import { containsPhrase, containsTerm, nameWords } from "../_shared/names.ts";
 import type { CheckedItem } from "./checks.ts";
 import type { Preferences } from "./types.ts";
 

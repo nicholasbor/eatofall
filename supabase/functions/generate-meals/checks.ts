@@ -3,7 +3,7 @@
 // Any problem means the meal is rejected and asked for again.
 
 import type { AiMeal } from "./recipeSchema.ts";
-import { containsPhrase, containsTerm, normaliseName } from "./names.ts";
+import { containsPhrase, containsTerm, normaliseName } from "../_shared/names.ts";
 import { exclusionReason, type Offer } from "./pantry.ts";
 import { stepProblems } from "./steps.ts";
 import type { Food, Preferences, SlotTarget } from "./types.ts";

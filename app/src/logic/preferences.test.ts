@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import type { Preferences } from '../api';
-import { addExcludedFood, toggleCuisine } from './preferences';
+import { addExcludedFood, groupNamed, toggleCuisine } from './preferences';
 
 const EMPTY: Preferences = { cuisine_like: [], cuisine_dislike: [], exclude_food: [], exclude_group: [] };
 
@@ -19,5 +19,12 @@ describe('preferences', () => {
     expect(one.exclude_food).toEqual(['mushroom']);
     expect(addExcludedFood(one, 'mushroom')).toBe(one);
     expect(addExcludedFood(one, '  ')).toBe(one);
+  });
+
+  it('spots a typed food group', () => {
+    expect(groupNamed(' Dairy ')?.value).toBe('dairy');
+    expect(groupNamed('meat')?.value).toBe('meat');
+    expect(groupNamed('peanuts')?.value).toBe('peanut');
+    expect(groupNamed('mushroom')).toBeNull();
   });
 });

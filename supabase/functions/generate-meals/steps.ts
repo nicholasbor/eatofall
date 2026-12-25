@@ -149,3 +149,30 @@ export function stepProblems(steps: string[], items: CheckedItem[], prefs: Prefe
   }
   return [...problems];
 }
+
+const NUMBER = String.raw`(?:\d+(?:[.,/]\d+)?|\d*\s?[½¼¾⅓⅔])`;
+const UNIT = String.raw`(?:kg|g|gm|grams?|kilograms?|ml|millilitres?|l|litres?|oz|ounces?|cups?|tbsps?|tablespoons?|tsps?|teaspoons?)`;
+/** "150 g", "80g", "1-2 tbsp", "1/2 cup", "a tablespoon", "half a cup" */
+const AMOUNT = String.raw`(?<![\w½¼¾⅓⅔])(?:${NUMBER}(?:\s?(?:-|–|to)\s?${NUMBER})?\s?${UNIT}|` +
+  String.raw`(?:half an?|one|two|three)\s(?:heaped\s|level\s)?(?:cups?|tablespoons?|teaspoons?)|` +
+  String.raw`an?\s(?:heaped\s|level\s)?(?:cup|tablespoon|teaspoon)(?=\sof))\b\.?`;
+const IN_BRACKETS = new RegExp(String.raw`\s*\((?:about |approx\.? |around )?${AMOUNT}\)`, "gi");
+const IN_TEXT = new RegExp(String.raw`(?:about |approx\.? |around )?${AMOUNT}(?:\s+of)?(?:\s+|(?=[.,;)]|$))`, "gi");
+/** "2 eggs", "3 large eggs": eggs are counted, and the count changes too. */
+const EGG_COUNT = /\b(?:the )?\d+ (?:large |whole |free-range )*eggs?\b/gi;
+
+/**
+ * A step without its ingredient amounts. The app changes the amounts to hit
+ * the target and shows the right ones in the ingredient list, so an amount in
+ * a step would be wrong. Times, temperatures and sizes stay.
+ */
+export function withoutAmounts(step: string): string {
+  const text = step
+    .replace(IN_BRACKETS, "")
+    .replace(IN_TEXT, "")
+    .replace(EGG_COUNT, "the eggs")
+    .replace(/\s+([.,;)])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { checkMeal } from "../checks.ts";
+import { withoutAmounts } from "../steps.ts";
 import { buildOffer } from "../pantry.ts";
 import type { AiMeal } from "../recipeSchema.ts";
 import type { Preferences } from "../types.ts";
@@ -95,4 +96,36 @@ Deno.test("no false alarms: short names, plurals, group words and kitchen words"
     const found = problems(ingredients, [step]).filter((p) => p.startsWith("the steps"));
     assertEquals(found, [], step);
   }
+});
+
+Deno.test("amounts are taken out of the steps, because the app changes them", () => {
+  const cases: [string, string][] = [
+    ["Add 150 g chicken and 80g of rice", "Add chicken and rice"],
+    ["Pour in 250 ml of the milk", "Pour in the milk"],
+    ["Pour in 1.5 cups water (375 mL)", "Pour in water"],
+    ["Heat a tablespoon of oil", "Heat oil"],
+    ["Heat 1/2 tbsp olive oil", "Heat olive oil"],
+    ["Heat ½ tbsp olive oil", "Heat olive oil"],
+    ["Stir in 1-2 teaspoons of soy sauce", "Stir in soy sauce"],
+    ["Whisk 2 large eggs with the milk", "Whisk the eggs with the milk"],
+    ["150 g rice goes in the pot", "Rice goes in the pot"],
+    ["Add the chicken (150 g) and stir", "Add the chicken and stir"],
+    ["Add the chicken (150 g), then stir", "Add the chicken, then stir"],
+  ];
+  for (const [before, after] of cases) assertEquals(withoutAmounts(before), after);
+});
+
+Deno.test("times, temperatures and sizes stay in the steps", () => {
+  for (
+    const step of [
+      "Bake at 200°C for 25 minutes",
+      "Cut into 2 cm pieces",
+      "Simmer for 10-12 minutes, stirring twice",
+      "Add the eggs one at a time",
+      "Divide between 2 bowls",
+      "Add a pinch of salt",
+      "Scoop out with a teaspoon",
+      "Turn the grill to 180 C and cook 4 minutes a side",
+    ]
+  ) assertEquals(withoutAmounts(step), step);
 });

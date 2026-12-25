@@ -15,6 +15,7 @@ import { KCAL_TOLERANCE, MACRO_TOLERANCE, scaleMeal } from "./scaling.ts";
 import { pickReused } from "./reuse.ts";
 import { chooseRewrites, guideFor } from "./rewrite.ts";
 import { normaliseName } from "./names.ts";
+import { withoutAmounts } from "./steps.ts";
 import { slotTargets } from "./slots.ts";
 import type { CheckedItem } from "./checks.ts";
 import type { Flag, Food, Ingredient, Macros, PlannedMeal, Preferences, SavedRecipe, SlotTarget } from "./types.ts";
@@ -323,7 +324,7 @@ function success(day: Day, { req, flags }: DayContext, aiCalls: number): PlanRes
       cuisine: d.meal.cuisine.trim() || null,
       servings: d.meal.servings,
       ingredients: d.items.map(({ name, food_id, food_name, grams }) => ({ name, food_id, food_name, grams })),
-      steps: d.meal.steps.map((s) => s.trim()).filter((s) => s !== ""),
+      steps: d.meal.steps.map(withoutAmounts).filter((s) => s !== ""),
       prep_minutes: Math.max(0, Math.round(d.meal.prep_minutes)),
       nutrition: roundMacros(perServing(d)),
       origin_recipe_id: d.origin_recipe_id ?? null,

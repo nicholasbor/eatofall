@@ -387,3 +387,10 @@ Deno.test("when no day works out, the advice fits what the user chose", async ()
     "Try again, or change what you feel like eating.",
   );
 });
+
+Deno.test("a planned meal has no gram amounts in its steps", async () => {
+  const lunch = { ...LUNCH, steps: ["Cook 100 g rice", "Pan-fry 150 g of the chicken in the oil"] };
+  const r = await generatePlan(REQUEST, fakeDeps([answer(BREAKFAST, lunch, DINNER, SNACK)]));
+  assert(r.ok, JSON.stringify(r));
+  assertEquals(r.meals[1].steps, ["Cook rice", "Pan-fry the chicken in the oil"]);
+});

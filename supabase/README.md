@@ -126,6 +126,10 @@ About 65,000 supermarket products from Open Food Facts. Do these in this order: 
 
 To change the list, edit `seed/common_ingredients.sql` and run it again. No deploy needed.
 
+## Avoiding recent meals
+
+"Plan different meals" tells the AI what was planned lately. In the SQL editor, run `migrations/20261225090000_recent_meal_names.sql` **before** deploying `generate-meals` again: the new version calls it.
+
 ### The shared calculator
 
 The calorie calculator in `app/src/logic` is copied to `functions/_shared/logic`, so the backend blocks unsafe targets with exactly the same code. After changing `energy.ts`, `macros.ts`, `profile.ts`, `target.ts` or `units.ts`, run `node scripts/sync-shared-logic/sync.mjs` and deploy again. A unit test in the app fails if the copies differ.

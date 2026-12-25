@@ -66,6 +66,11 @@ export function loadReusable(db: SupabaseClient, planDate: string): Promise<Save
   return call<SavedRecipe[]>(db, "reusable_recipes", { p_date: planDate });
 }
 
+/** Names of the meals planned for this day and the 2 days before, newest first. */
+export function loadRecentMeals(db: SupabaseClient, planDate: string): Promise<string[]> {
+  return call<string[]>(db, "recent_meal_names", { p_date: planDate });
+}
+
 /**
  * Finds the food for every name. Pantry items already know their food (the
  * user picked it), so only the basics are looked up by name.

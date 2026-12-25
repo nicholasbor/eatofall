@@ -154,6 +154,13 @@ begin
   -- The newest plan for a date wins
   perform public.save_meal_plan(public.start_meal_generation(10), jsonb_set(v_plan, '{totals,kcal}', '2010'));
   assert (public.get_meal_plan('2026-12-23') -> 'totals' ->> 'kcal')::numeric = 2010, 'the newest plan is current';
+
+  -- Meals to avoid repeating: every plan for the day and the 2 days before, each name once
+  assert public.recent_meal_names('2026-12-19') = '[]'::jsonb, 'a later plan is not recent';
+  assert public.recent_meal_names('2026-12-22') @> to_jsonb(v_plan -> 'meals' -> 0 -> 'recipe' ->> 'name'), 'planned 2 days ago';
+  v := public.recent_meal_names('2026-12-23');
+  assert jsonb_array_length(v) = (select count(distinct x) from jsonb_array_elements(v) x), 'each name once';
+  assert public.recent_meal_names('2026-12-26') = '[]'::jsonb, 'planned 3 days ago is not recent';
   perform set_config('test.recipe', v_recipe::text, true);
 end $$;
 
@@ -167,6 +174,7 @@ begin
   assert public.get_account() -> 'profile' = 'null'::jsonb, 'B must not see A''s profile';
   assert public.get_pantry() = '[]'::jsonb, 'B must not see A''s pantry';
   assert public.get_meal_plan('2026-12-23') is null, 'B must not see A''s plan';
+  assert public.recent_meal_names('2026-12-23') = '[]'::jsonb, 'B must not see A''s meal names';
   assert public.get_recipe(current_setting('test.recipe')::bigint) is null, 'B must not see A''s recipe';
   assert public.mark_recipe(current_setting('test.recipe')::bigint, true, true) is null, 'B can''t save A''s recipe';
   assert (select count(*) from public.weight_log) + (select count(*) from public.user_preferences)

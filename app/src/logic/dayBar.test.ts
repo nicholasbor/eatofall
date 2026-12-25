@@ -19,6 +19,13 @@ describe('sizeParts', () => {
     expect(sizeParts(day, 312, 16).map((p) => p.label)).toEqual(['B', 'Lunch', 'Dinner', 'S1', 'S2', 'S3']);
   });
 
+  it('never cuts a name off: “Snack” is 36dp wide at 12sp', () => {
+    for (let kcal = 50; kcal < 400; kcal += 10) {
+      const snack = sizeParts([...DAY.slice(0, 3), part('snack', kcal)], 312, 12)[3];
+      if (snack.label === 'Snack') expect(snack.width).toBeGreaterThan(36);
+    }
+  });
+
   it('keeps a tiny meal visible, and copes with one meal or none', () => {
     expect(sizeParts([part('dinner', 2000), part('snack', 1)], 300, 12)[1].width).toBeGreaterThanOrEqual(MIN_PART_WIDTH);
     expect(sizeParts([part('dinner', 0)], 300, 12)).toHaveLength(1);

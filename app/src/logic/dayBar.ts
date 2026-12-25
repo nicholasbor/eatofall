@@ -7,8 +7,8 @@ import { slotLabel } from './recipes';
 export const BAR_GAP = 3;
 /** Even a tiny snack stays wide enough to see and to hold a short label. */
 export const MIN_PART_WIDTH = 18;
-/** Schibsted Grotesk letters are about this wide compared with their height. */
-const LETTER_WIDTH = 0.54;
+/** Measured in Schibsted Grotesk: "Snack" and "Lunch" have the widest letters, 0.6 of their height. */
+const LETTER_WIDTH = 0.62;
 
 export interface BarPart {
   slot: Slot;

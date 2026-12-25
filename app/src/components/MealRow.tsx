@@ -27,13 +27,15 @@ export function MealRow({ recipe, slot, label, note, onSwap, swapping, swapDisab
   const styles = makeStyles(theme);
   const kcal = formatKcal(recipe.nutrition.kcal);
   const facts = recipe.prep_minutes ? `${label} · ${recipe.prep_minutes} min` : label;
+  const minutes = recipe.prep_minutes ? `${recipe.prep_minutes} minutes` : null;
+  const spoken = [`${label}: ${recipe.name}`, minutes, `${kcal} kcal`, note];
   // Swap sits on top of the row, not inside it, so a screen reader finds both buttons
   return (
     <View style={styles.box}>
       <Pressable
         onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: String(recipe.recipe_id) } })}
         accessibilityRole="button"
-        accessibilityLabel={[`${label}: ${recipe.name}`, `${kcal} kcal`, note].filter(Boolean).join(', ')}
+        accessibilityLabel={spoken.filter(Boolean).join(', ')}
         android_ripple={{ color: theme.colors.primaryContainer }}
         style={[styles.row, onSwap && styles.rowWithSwap]}
       >

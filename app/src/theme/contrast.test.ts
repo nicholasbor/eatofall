@@ -28,6 +28,7 @@ const textPairs: [keyof ColorScheme, keyof ColorScheme][] = [
   ['onSurfaceMuted', 'surfaceVariant'],
   ['primary', 'background'],
   ['primary', 'surface'],
+  ['primary', 'surfaceVariant'],
   ['onPrimary', 'primary'],
   ['onPrimaryContainer', 'primaryContainer'],
   ['onAccent', 'accent'],

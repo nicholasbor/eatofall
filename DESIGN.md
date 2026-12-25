@@ -216,7 +216,7 @@ Softly rounded throughout: 4dp for the day bar and swatches, 8dp for chips, inpu
 - **Day bar:** the planned day as one 52dp bar, split by calories with 3dp gaps. Labels sit under each part and shorten to an initial (B, S2) when the name doesn't fit.
 - **Meal row:** colour square, name, meal and time, calories on the right with Swap below. Hairline above each row, no card.
 - **Primary button:** filled Bottle green, white label, 8dp radius, 48dp tall. One per screen.
-- **Secondary actions:** Material tonal (Mint mist) or text buttons.
+- **Secondary actions:** Material tonal (Mint mist) or text buttons. Use the quiet version (Panel shade with Bottle green text) on Today, where the day bar already brings the colour.
 - **Cards:** Panel / Night surface, 16dp radius, 24dp padding, no shadow, no border.
 - **Chips:** 8dp radius, 48dp touch height; selected chips use Mint mist.
 - **Macro display:** name + grams in Caption, coloured by macro, with a thin rounded bar when progress is shown.

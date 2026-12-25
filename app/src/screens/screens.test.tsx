@@ -133,6 +133,7 @@ describe('Today', () => {
     expect(mock.generateMeals.mock.calls[0][1].source).toBe('any');
     expect(await screen.findByText('Plan different meals')).toBeTruthy();
     expect(screen.queryByText('Cook with')).toBeNull(); // closed again
+    expect(screen.getByText('Swaps use any ingredients.')).toBeTruthy();
   });
 
   it('names every meal and snack, and still shows their numbers when the goal is unsafe', async () => {

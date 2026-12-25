@@ -51,6 +51,16 @@ const STYLES: ChipOption<'any' | 'batch'>[] = [
   { value: 'batch', label: 'Batch-friendly' },
 ];
 
+/** Says which choices a swap will use, while they are out of sight. */
+function swapsUse(source: MealSource, style: 'any' | 'batch', ideas: string): string {
+  const choices = [
+    source === 'pantry' ? 'your pantry' : 'any ingredients',
+    style === 'batch' ? 'batch-friendly recipes' : null,
+    ideas.trim() ? `“${ideas.trim()}”` : null,
+  ];
+  return `Swaps use ${choices.filter(Boolean).join(', ')}.`;
+}
+
 export function TodayScreen() {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -73,7 +83,9 @@ export function TodayScreen() {
   // With meals already planned, the choices wait behind a button
   const [choosing, setChoosing] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const justOpened = useRef(false);
+  const justToggled = useRef(false);
+  const planHeading = useRef<ComponentRef<typeof Text>>(null);
+  const swapLine = useRef<ComponentRef<typeof Text>>(null);
   const [batches, setBatches] = useState<Batch[]>([]);
 
   /** Shows the day's plan and keeps a copy on the phone. */
@@ -178,15 +190,19 @@ export function TodayScreen() {
     }
   }
 
-  function onChoose() {
-    justOpened.current = true;
-    setChoosing(true);
+  function choose(open: boolean) {
+    justToggled.current = true;
+    setChoosing(open);
   }
 
-  /** Scrolls down to the planning choices once they're on screen after being opened. */
-  async function onChoicesLaidOut() {
-    if (!justOpened.current) return;
-    justOpened.current = false;
+  /**
+   * Runs once the choices, or the button that replaces them, are on screen.
+   * Moves a screen reader there, because the button it was on has gone.
+   */
+  async function onToggled(line: ComponentRef<typeof Text> | null) {
+    if (!justToggled.current) return;
+    justToggled.current = false;
+    if (line) AccessibilityInfo.sendAccessibilityEvent(line, 'focus');
     const still = await AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
     scroll.current?.scrollToEnd({ animated: !still });
   }
@@ -306,11 +322,18 @@ export function TodayScreen() {
           <ActivityIndicator color={theme.colors.primary} />
         )
       ) : end ? null : plannedFor && !choosing ? ( // nothing to plan until the next goal is chosen
-        <SecondaryButton label="Plan different meals" onPress={onChoose} disabled={!target?.ok} />
+        <View style={styles.planAgain} onLayout={() => void onToggled(swapLine.current)}>
+          <SecondaryButton label="Plan different meals" onPress={() => choose(true)} disabled={!target?.ok} quiet />
+          {target?.ok ? (
+            <Text ref={swapLine} style={styles.muted}>
+              {swapsUse(source, style, ideas)}
+            </Text>
+          ) : null}
+        </View>
       ) : (
-        <View style={styles.planner} onLayout={() => void onChoicesLaidOut()}>
+        <View style={styles.planner} onLayout={() => void onToggled(planHeading.current)}>
           {plannedFor ? (
-            <Text style={styles.title} accessibilityRole="header">
+            <Text ref={planHeading} style={styles.title} accessibilityRole="header">
               Plan different meals
             </Text>
           ) : null}
@@ -349,7 +372,7 @@ export function TodayScreen() {
               />
             </>
           )}
-          {plannedFor ? <TextButton label="Keep today’s meals" onPress={() => setChoosing(false)} /> : null}
+          {plannedFor ? <TextButton label="Keep today’s meals" onPress={() => choose(false)} /> : null}
         </View>
       )}
     </Screen>
@@ -375,6 +398,7 @@ function makeStyles({ colors, typography, spacing }: Theme) {
     muted: { ...typography.bodySmall, color: colors.onSurfaceMuted },
     sectionTitle: { paddingBottom: spacing.md },
     underMeal: { paddingBottom: spacing.lg },
+    planAgain: { gap: spacing.md },
     planner: { gap: spacing.lg },
     working: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     workingText: { ...typography.body, color: colors.onBackground, flex: 1 },

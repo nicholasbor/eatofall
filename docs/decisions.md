@@ -4,6 +4,9 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | Ticked ingredients and the cooking step are kept on the phone only, for the 30 recipes used last, with a copy of the recipe once cooking starts | They matter in the kitchen, on the phone in your hand, so they need no database change. The copy means cooking carries on with no internet |
+| 25 Dec 2026 | The app finds a step's ingredients by matching names in code; if several fit ("the oil") it shows them all, and it leaves out words too vague to be sure of ("the sauce") | The steps have no amounts or links to ingredients, and asking the AI for them would change the prompt. The full list is always on the recipe |
+| 25 Dec 2026 | An ingredient named in more than one step, or in a step that says "half" or "the rest", shows its amount as "in total" | The recipe doesn't say how much goes in when, and the app must not make up a split |
 | 25 Dec 2026 | "Day bar" look: bottle green and wattle yellow, font Schibsted Grotesk, on every screen; replaces "Slate & sage" and Plus Jakarta Sans | Nick chose it from pictures of four other palettes and three new designs. Today now answers "does my day fit?" at a glance |
 | 25 Dec 2026 | On Today, the planning choices sit behind "Plan different meals" once a plan exists; swapping one meal still uses the last choices made there | A planned day is read far more often than it is planned again, and the choices pushed it past one screen |
 | 25 Dec 2026 | Batch portions are stored on their own (`batch_portions`), not in a plan; the day's plan is made around them when it is generated | Portions are for days that have no plan yet. Removing a batch leaves plans already made alone |

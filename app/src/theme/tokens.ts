@@ -31,6 +31,9 @@ export type ColorScheme = {
   /** Soft green tint for selected chips and highlighted rows. */
   primaryContainer: string;
   onPrimaryContainer: string;
+  /** The block of colour behind a recipe's name. Dark mode keeps it dark, so it never glares. */
+  header: string;
+  onHeader: string;
 
   /** Leaf green: positive highlights (on target, saved, done). A fill, not a text colour. */
   accent: string;
@@ -66,6 +69,8 @@ export const lightColors: ColorScheme = {
   onPrimary: '#FFFFFF',
   primaryContainer: '#C6E2D2',
   onPrimaryContainer: '#143D2C',
+  header: '#22624A',
+  onHeader: '#FFFFFF',
 
   accent: '#7DB592', // leaf green
   onAccent: '#0F2A1C',
@@ -97,6 +102,8 @@ export const darkColors: ColorScheme = {
   onPrimary: '#0B3021',
   primaryContainer: '#2A5542',
   onPrimaryContainer: '#D3EFDF',
+  header: '#1F4636',
+  onHeader: '#E3F4EA',
 
   accent: '#A5E0C3',
   onAccent: '#0B3021',
@@ -148,6 +155,8 @@ export const typography = {
   display: { fontFamily: fonts.bold, fontSize: 48, lineHeight: 56, letterSpacing: -1.5 },
   /** Screen titles. */
   headline: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.8 },
+  /** One cooking step at a time: read from the bench, at arm's length. */
+  instruction: { fontFamily: fonts.medium, fontSize: 28, lineHeight: 38, letterSpacing: -0.3 },
   /** Section and card titles. */
   title: { fontFamily: fonts.semiBold, fontSize: 20, lineHeight: 28 },
   /** Meal names, list item titles. */
@@ -179,7 +188,7 @@ export const radius = {
   sm: 8, // chips, inputs
   md: 8, // buttons
   lg: 16, // cards
-  xl: 24, // bottom sheets
+  xl: 24, // bottom sheets, the recipe header
   full: 999, // pills, avatars, progress ends
 } as const;
 

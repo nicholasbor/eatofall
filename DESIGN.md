@@ -10,6 +10,9 @@ colors:
   leaf-light: "#A5E0C3"
   leaf-mist: "#D8EBDF"
   leaf-deep-container: "#234534"
+  header: "#22624A"
+  header-dark: "#1F4636"
+  header-text-dark: "#E3F4EA"
   page: "#FBFCFA"
   panel: "#F1F5F1"
   panel-shade: "#E4EAE5"
@@ -57,6 +60,12 @@ typography:
     fontWeight: 700
     lineHeight: "34sp"
     letterSpacing: "-0.8"
+  instruction:
+    fontFamily: "Schibsted Grotesk"
+    fontSize: "28sp"
+    fontWeight: 500
+    lineHeight: "38sp"
+    letterSpacing: "-0.3"
   title:
     fontFamily: "Schibsted Grotesk"
     fontSize: "20sp"
@@ -151,6 +160,8 @@ Rejected: loud "fitness app" energy (neon, gradients, streak confetti), pure bla
 - **Bottle green** (#22624A light / #8ECFAF dark): the one main action per screen, selected states and links. Text on it is white in light mode and deep green (#0B3021) in dark mode.
 - **Mint mist** (#C6E2D2 light / #2A5542 dark): selected chips, secondary buttons, highlighted rows.
 
+- **Header** (#22624A light / #1F4636 dark): the block behind a recipe's name, with white (#E3F4EA in dark mode) text and icons. It stays dark in both modes, so the phone's status bar icons are white over it.
+
 ### Secondary
 - **Leaf** (#7DB592 light / #A5E0C3 dark): positive highlights such as "on target", "saved" and "done". A fill with dark text on it, never a text colour on the light background.
 - **Leaf mist** (#D8EBDF light / #234534 dark): soft success banners and the safe suggestion beside a blocked goal.
@@ -189,6 +200,7 @@ Each macro has one colour everywhere it appears (labels, bars, rings), muted so 
 - **Hero** (Bold, 64/68): the day's calories on Today. Numbers only, one per screen.
 - **Display** (Bold, 48/56): big calorie numbers elsewhere. Numbers only.
 - **Headline** (Bold, 28/34): screen titles.
+- **Instruction** (Medium, 28/38): one cooking step at a time, readable from the bench.
 - **Title** (SemiBold, 20/28): card and section titles.
 - **Title Small** (SemiBold, 16/24): meal names, list item titles.
 - **Body** (Regular, 16/24): default reading text.
@@ -215,6 +227,9 @@ Softly rounded throughout: 4dp for the day bar and swatches, 8dp for chips, inpu
 ## Components
 - **Day bar:** the planned day as one 52dp bar, split by calories with 3dp gaps. Labels sit under each part and shorten to an initial (B, S2) when the name doesn't fit.
 - **Meal row:** colour square, name, meal and time, calories on the right with Swap below. Hairline above each row, no card.
+- **Recipe header:** the Header colour from edge to edge with 24dp bottom corners, holding Back, Like, Save, the name in Headline and the calories.
+- **Tick row:** an ingredient with a round tick box, its name and its amount. The whole row is the button. A ticked name goes muted, never crossed out, because you still need to read it.
+- **Cooking step:** one step in Instruction, a segmented progress bar above it and a Panel of its ingredients below. Back and Next are 64dp tall and always in the same place.
 - **Primary button:** filled Bottle green, white label, 8dp radius, 48dp tall. One per screen.
 - **Secondary actions:** Material tonal (Mint mist) or text buttons. Use the quiet version (Panel shade with Bottle green text) on Today, where the day bar already brings the colour.
 - **Cards:** Panel / Night surface, 16dp radius, 24dp padding, no shadow, no border.

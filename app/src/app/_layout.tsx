@@ -76,6 +76,7 @@ function Screens() {
         <Stack.Screen name="about" />
         <Stack.Screen name="scan" />
         <Stack.Screen name="recipe/[id]" />
+        <Stack.Screen name="cook/[id]" />
         <Stack.Screen name="batch/[id]" />
         <Stack.Screen name="batches" />
       </Stack.Protected>

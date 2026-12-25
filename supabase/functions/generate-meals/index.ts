@@ -11,8 +11,8 @@ import { withSupabase } from "@supabase/server";
 import { claudeWriter, MODEL } from "./claude.ts";
 import { isUsersToday } from "../_shared/today.ts";
 import { failGeneration, loadAccount, loadFoods, loadReusable, matchFoods, savePlan, startGeneration } from "./db.ts";
-import { buildInput } from "./input.ts";
-import { generatePlan } from "./plan.ts";
+import { buildInput, type PantryItem } from "./input.ts";
+import { planDay, prepareDay } from "./plan.ts";
 import { GenerateMealsBody } from "./request.ts";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -47,16 +47,19 @@ Deno.serve(
     }
 
     // 2. Load the user's profile, preferences and the foods to cook with, and work out a safe target
-    let request, pantry, saved;
+    let prepared, saved;
     try {
       let account;
+      let pantry: PantryItem[] = [];
       [account, pantry] = await Promise.all([
         loadAccount(ctx.supabase),
         loadFoods(ctx.supabase, ctx.supabaseAdmin, source),
       ]);
       const input = buildInput(account, pantry, plan_date, { source, ideas });
       if (!input.ok) return json({ error: input.error, message: input.message }, 422);
-      request = input.request;
+      // Ingredients that can't reach the target stop here: no AI call, and no try used up
+      prepared = await prepareDay(input.request, (names) => matchFoods(ctx.supabaseAdmin, names, pantry));
+      if (!prepared.ok) return json(prepared, 422);
       saved = await loadReusable(ctx.supabase, plan_date);
     } catch (err) {
       console.error(err);
@@ -70,10 +73,7 @@ Deno.serve(
     // 4. Generate, check and scale the meals
     let plan;
     try {
-      plan = await generatePlan(request, {
-        matchFoods: (names) => matchFoods(ctx.supabaseAdmin, names, pantry),
-        writeMeals: claudeWriter(apiKey),
-      }, saved);
+      plan = await planDay(prepared.ctx, claudeWriter(apiKey), saved);
     } catch (err) {
       console.error(err);
       await failGeneration(ctx.supabase, start.generationId, String(err), 0);

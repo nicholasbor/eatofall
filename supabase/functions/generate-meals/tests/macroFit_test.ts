@@ -1,5 +1,5 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { fitMacros, MAX_FACTOR, MIN_FACTOR } from "../macroFit.ts";
+import { fitMacros, roundDay } from "../macroFit.ts";
 import { totalOf } from "../nutrition.ts";
 import { FOODS } from "./fixtures.ts";
 
@@ -44,7 +44,7 @@ Deno.test("multipliers stay within 0.5x-1.5x even for an impossible target", () 
   });
   for (const [i, x] of out.entries()) {
     const factor = x.grams / items[i].grams;
-    assert(factor >= MIN_FACTOR - 1e-9 && factor <= MAX_FACTOR + 1e-9, `${x.name} x${factor}`);
+    assert(factor >= 0.5 - 1e-9 && factor <= 1.5 + 1e-9, `${x.name} x${factor}`);
   }
 });
 
@@ -67,4 +67,32 @@ Deno.test("a meal with only fixed ingredients is returned unchanged", () => {
     carbs_g: 215,
   });
   assertEquals(out[0][0].grams, 250);
+});
+
+Deno.test("oil never goes past a tablespoon a serving, however short of fat the day is", () => {
+  const meal = { items: [item("chicken breast", 150), item("olive oil", 15)], servings: 1, kcal: 600, fixed: notFixed };
+  const target = { kcal: 900, protein_g: 35, fat_g: 80, carbs_g: 0 };
+  const [out] = roundDay(fitMacros([meal], target), [meal], target);
+  assertEquals(out.find((i) => i.name === "olive oil")!.grams, 20);
+});
+
+Deno.test("a silly amount of salt is brought down, though salt is otherwise left alone", () => {
+  const meal = {
+    items: [item("rolled oats", 100), item("salt", 40)],
+    servings: 1,
+    kcal: 380,
+    fixed: (i: Item) => i.name === "salt",
+  };
+  const [out] = fitMacros([meal], { kcal: 380, protein_g: 11, fat_g: 8, carbs_g: 57 });
+  assertEquals(out[1].grams, 6);
+});
+
+Deno.test("roundDay: measurable amounts, and steps that undo what rounding broke", () => {
+  // Every amount sits just under a rounding step, so plain rounding comes out about 7% heavy
+  const items = [item("rolled oats", 32.6), item("brown rice", 32.6), item("banana", 47.6), item("milk", 52.6)];
+  const meal = { items, servings: 1, kcal: 0, fixed: notFixed };
+  const target = totalOf(items);
+  const [out] = roundDay([items], [meal], target);
+  assert(out.every((i) => i.grams % 5 === 0), JSON.stringify(out.map((i) => i.grams)));
+  assert(Math.abs(totalOf(out).kcal / target.kcal - 1) <= 0.045, `${totalOf(out).kcal} for ${target.kcal}`);
 });

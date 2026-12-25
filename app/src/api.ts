@@ -90,10 +90,12 @@ export interface Flag {
 /** Any failed call. `message` is safe to show to the user. */
 export class ApiError extends Error {
   constructor(
-    /** e.g. 'network', 'signed_out', 'rate_limited', 'target_blocked' */
+    /** e.g. 'network', 'signed_out', 'rate_limited', 'target_blocked', 'pantry_short' */
     readonly code: string,
     message: string,
     readonly targetErrors: TargetError[] = [],
+    /** Pantry items that couldn't be used, when meals couldn't be planned. */
+    readonly flags: Flag[] = [],
   ) {
     super(message);
   }
@@ -190,7 +192,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeout_ms 
 
   if (status >= 200 && status < 300) return answer as T;
 
-  const problem = (answer ?? {}) as { error?: string; message?: string; errors?: TargetError[] };
+  const problem = (answer ?? {}) as { error?: string; message?: string; errors?: TargetError[]; flags?: Flag[] };
   if (status === 401) throw new ApiError('signed_out', 'Please sign in again.');
   if (status === 429) {
     throw new ApiError('rate_limited', 'You’ve reached today’s limit of 10 generated days. Try again tomorrow.');
@@ -200,6 +202,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeout_ms 
     // Our endpoints write their messages for the user; anything else gets a general one
     (status < 500 && problem.message) || 'Something went wrong. Please try again.',
     problem.errors,
+    problem.flags,
   );
 }
 

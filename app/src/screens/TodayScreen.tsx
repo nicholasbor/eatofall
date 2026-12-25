@@ -39,7 +39,7 @@ export function TodayScreen() {
   const [plan, setPlan] = useState<MealPlan | null | undefined>(undefined);
   const [pantrySize, setPantrySize] = useState<number | null>(null);
   const [flags, setFlags] = useState<Flag[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; pantryShort: boolean } | null>(null);
   const [generating, setGenerating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [source, setSource] = useState<MealSource>('pantry');
@@ -52,7 +52,7 @@ export function TodayScreen() {
       setPantrySize(pantry.length);
       setError(null);
     } catch (e) {
-      setError(messageFrom(e));
+      setError({ message: messageFrom(e), pantryShort: false });
     }
   }, [today]);
 
@@ -78,7 +78,10 @@ export function TodayScreen() {
       setFlags(result.flags);
       setPlan(await api.getMealPlan(today));
     } catch (e) {
-      setError(messageFrom(e));
+      const problem = e instanceof api.ApiError ? e : null;
+      setFlags(problem?.flags ?? []);
+      // The pantry can't reach the target: the message says what to add
+      setError({ message: messageFrom(e), pantryShort: problem?.code === 'pantry_short' && source === 'pantry' });
     } finally {
       setGenerating(false);
     }
@@ -143,7 +146,11 @@ export function TodayScreen() {
         </View>
       ) : null}
 
-      {error ? <Notice kind="error" text={error} /> : null}
+      {error?.pantryShort ? (
+        <Notice text={error.message} actionLabel="Add food to your pantry" onAction={() => router.navigate('/pantry')} />
+      ) : error ? (
+        <Notice kind="error" text={error.message} />
+      ) : null}
 
       {generating ? (
         <View style={styles.working} accessibilityLiveRegion="polite">

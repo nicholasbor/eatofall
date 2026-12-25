@@ -3,7 +3,7 @@
 // Any problem means the meal is rejected and asked for again.
 
 import type { AiMeal } from "./recipeSchema.ts";
-import { containsTerm, normaliseName } from "./names.ts";
+import { containsPhrase, containsTerm, normaliseName } from "./names.ts";
 import { exclusionReason, type Offer } from "./pantry.ts";
 import type { Food, Preferences, SlotTarget } from "./types.ts";
 
@@ -79,7 +79,7 @@ export function checkMeal(meal: AiMeal, offer: Offer, prefs: Preferences): MealC
 /**
  * The meal's name must not promise a pantry food the recipe doesn't use
  * ("Apple porridge" made with banana). Every pantry item, allowed or left
- * out, is checked as a whole word in the name; it passes when an ingredient
+ * out, is looked for in the name ("oat milk" isn't in "Oats with milk"); it passes when an ingredient
  * contains it ("tomato" in the name, "tinned tomatoes" in the list).
  * Words that aren't pantry items ("porridge", "ragu") aren't checked.
  */
@@ -90,7 +90,7 @@ export function nameProblems(meal: AiMeal, offer: Offer): string[] {
   ];
   const problems: string[] = [];
   for (const food of pantryNames) {
-    if (!containsTerm(meal.name, food)) continue;
+    if (!containsPhrase(meal.name, food)) continue;
     if (meal.ingredients.some((ing) => containsTerm(ing.name, food))) continue;
     const msg = `the meal's name mentions "${food}" but the ingredients don't include it`;
     if (!problems.includes(msg)) problems.push(msg);

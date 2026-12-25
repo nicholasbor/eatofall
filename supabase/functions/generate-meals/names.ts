@@ -36,3 +36,13 @@ export function containsTerm(name: string, term: string): boolean {
   const termWords = nameWords(term);
   return termWords.length > 0 && termWords.every((w) => words.has(w));
 }
+
+/**
+ * True when the words of `phrase` appear in `text` next to each other, in order.
+ * containsPhrase('Oats with milk', 'oat milk') -> false
+ * containsPhrase('Tinned tomato soup', 'tinned tomatoes') -> true
+ */
+export function containsPhrase(text: string, phrase: string): boolean {
+  const words = nameWords(phrase);
+  return words.length > 0 && ` ${nameWords(text).join(" ")} `.includes(` ${words.join(" ")} `);
+}

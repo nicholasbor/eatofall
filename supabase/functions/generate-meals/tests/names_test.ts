@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { containsTerm, nameWords, normaliseName } from "../names.ts";
+import { containsPhrase, containsTerm, nameWords, normaliseName } from "../names.ts";
 
 Deno.test("normaliseName: lower case, no punctuation or accents", () => {
   assertEquals(normaliseName("  Greek Yoghurt, PLAIN!  "), "greek yoghurt plain");
@@ -15,4 +15,11 @@ Deno.test("containsTerm matches whole words in any order", () => {
   assertEquals(containsTerm("eggplant", "egg"), false);
   assertEquals(containsTerm("Peanut butter, smooth", "butter peanut"), true);
   assertEquals(containsTerm("anything", ""), false);
+});
+
+Deno.test("containsPhrase needs the words side by side", () => {
+  assertEquals(containsPhrase("Oats with milk and banana", "oat milk"), false);
+  assertEquals(containsPhrase("Oat milk porridge", "oat milk"), true);
+  assertEquals(containsPhrase("Tinned tomato soup", "tinned tomatoes"), true);
+  assertEquals(containsPhrase("Eggplant bake", "egg"), false);
 });

@@ -5,12 +5,13 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 ## Flow for "Generate today's meals"
 
 1. The app asks `POST /generate-meals` for a date, saying where the ingredients come from (the pantry, or any common ingredient) and, if the user typed something, what they feel like eating. The backend loads the user's profile, preferences, those ingredients and number of meals and snacks, and works out the target itself (an unsafe goal is refused).
-2. The backend first fills slots from the user's saved and liked recipes that fit the ingredients. If the user said what they feel like eating, this step is skipped. Saved recipes need no AI call: code rescales them to the target. A recipe eaten that day or in the 2 days before is skipped. If a day built with saved recipes can't hit the target, it starts again without them.
-3. Any remaining slots go to the LLM (Haiku tier) as JSON, with every ingredient in grams and only the ingredients from step 1 allowed (plus basics like salt, pepper, water). Excluded ingredients and groups are never offered; liked cuisines are favoured, disliked ones avoided.
-4. The backend validates the JSON. If it's malformed, uses ingredients the user doesn't have, or contains an excluded ingredient, it retries once.
-5. Each ingredient is matched to a row in the nutrition database, and real calories and macros are calculated.
-6. Portions are scaled so the day lands within ±5% of the calorie target and within ±5% of each macro (hard). A day still outside ±5% on a macro gets one more AI call, told which way it was off; then it is refused.
-7. The backend returns the meals with calculated nutrition per serving.
+2. Before any AI call, the backend checks that the ingredients can reach the target at all (`feasibility.ts`). If no amounts of them could, it stops and says which kind of food to add.
+3. The backend first fills slots from the user's saved and liked recipes that fit the ingredients. If the user said what they feel like eating, this step is skipped. Saved recipes need no AI call: code rescales them to the target. A recipe eaten that day or in the 2 days before is skipped. If a day built with saved recipes can't hit the target, it starts again without them.
+4. Any remaining slots go to the LLM (Haiku tier) as JSON, with every ingredient in grams and only the ingredients from step 1 allowed (plus basics like salt, pepper, water). Excluded ingredients and groups are never offered; liked cuisines are favoured, disliked ones avoided.
+5. The backend validates the JSON. A meal that is malformed, uses ingredients the user doesn't have, or contains an excluded ingredient is asked for again. The good meals are kept.
+6. Each ingredient is matched to a row in the nutrition database, and real calories and macros are calculated.
+7. Portions are scaled so the day lands within ±5% of the calorie target and within ±5% of each macro (hard). If a macro is still off, only the meals doing the most harm (at most half the day) are written again, with guides that say what the rest of the day still needs. Older versions of a meal are kept and the closest combination wins. After 3 AI calls the day is refused, and the user is told what was off in plain words.
+8. The backend returns the meals with calculated nutrition per serving.
 
 ## Request
 
@@ -24,7 +25,7 @@ The AI writes the recipes. Our code checks them and does all the calorie maths: 
 - `source`: `pantry` (the default) or `any`, see "Planning without the pantry" below.
 - `ideas`: what the user feels like eating, up to 200 characters; empty by default. It works with either source. It only steers the AI: every check still applies, so it can't bring in an excluded food or change the target.
 
-Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `flags` for pantry items left out); 400 bad request (`wrong_date` if the phone's date is wrong); 422 when no plan can be made (`no_profile`, `target_blocked`, `empty_pantry`, or `generation_failed` with `problems`); 429 over the daily limit.
+Answers: 200 with the plan (`plan_id`, `meals` with ingredients, steps and nutrition per serving, `totals`, `deviation`, `flags` for pantry items left out); 400 bad request (`wrong_date` if the phone's date is wrong); 422 when no plan can be made (`no_profile`, `target_blocked`, `empty_pantry`, `pantry_short` when the ingredients can't reach the target, or `generation_failed`, each with a `message` for the user); 429 over the daily limit.
 
 ## Planning without the pantry
 
@@ -60,9 +61,34 @@ Validate with a schema (e.g. zod) before using it.
 
 ## Portion scaling
 
-Scale each meal by `target ÷ calculated calories`, round to sensible amounts (5 g steps, whole eggs), and recalculate. If a meal needs scaling beyond 0.5×–1.5×, regenerate it instead.
+Scale each meal by `target ÷ calculated calories`, round to sensible amounts (5 g steps, whole eggs), and recalculate. Scaling changes every ingredient together, so the dish stays the same. If a meal needs scaling beyond 0.4×–2.5×, regenerate it instead.
 
-As built in M3 (`supabase/functions/generate-meals/`): the day is split into slot targets (breakfast 25, lunch 30, dinner 35, snack 10, normalised to the chosen slots); each meal is scaled to its slot; amounts under 10 g round to whole grams; then, if rounding pushed the day outside ±5%, all meals are rescaled together (up to 3 rounds). After calorie scaling, `macroFit.ts` gives every ingredient (not salt, pepper or water) its own multiplier between 0.5× and 1.5×, chosen by least squares so the day's protein, fat and carbs land near target while each meal keeps its calorie share; amounts are then rounded again. The fit aims as close to 0% as the 0.5×–1.5× limits and 5 g rounding allow. A day with any macro still more than ±5% off gets one more AI call (3 at most per request), then is refused. On the first live day (fat +18%, carbs −14%, protein −11%) this gives fat −2%, carbs −3%, protein −3%.
+How it works (`supabase/functions/generate-meals/`):
+
+1. The day is split into slot targets (breakfast 25, lunch 30, dinner 35, snack 10, normalised to the chosen slots) and each meal is scaled to its slot.
+2. `macroFit.ts` gives every ingredient (not salt, pepper or water) its own amount, chosen by least squares so the day's calories, protein, fat and carbs land near target. A meal's own size matters less, so meals may end up a little bigger or smaller than their share.
+3. Amounts are rounded, then moved one step at a time (5 g, or one egg) while that brings the day closer, because rounding alone can push a good day out.
+
+`portions.ts` keeps amounts sensible. Each food has a kind with limits per serving, and a limit on how far the fit may move it from the recipe's amount:
+
+| Kind | Most per serving | May change by |
+| --- | --- | --- |
+| Garlic, ginger, herbs | 15 g | ±20% |
+| Dried spices, salt, pepper | 6 g | ±20% (salt and pepper are left alone) |
+| Soy sauce, vinegar, pastes | 60 g | ±20% |
+| Oil, butter, mayonnaise | 20 g (a tablespoon) | 0.5×–2× |
+| Nuts, seeds, cheese, chocolate | 60 g | 0.5×–2× |
+| Sugar, honey, dried fruit | 50 g | 0.5×–1.5× |
+| Avocado, coconut milk, ricotta | 200 g | 0.5×–1.5× |
+| Uncooked rice, pasta, oats, bread | 150 g | 0.5×–1.5× |
+| Meat, fish, eggs, tofu | 300 g | 0.5×–1.5× |
+| Everything else | 500 g | 0.5×–1.5× |
+
+Meals over 900 kcal may go over these in proportion.
+
+### Measuring it
+
+`tests/data/days.ts` holds 47 made-up days with real foods and the imperfect amounts a small AI model writes. `deno run tests/data/runDays.ts` (in the `generate-meals` folder) shows how each one ends, and a unit test fails if fewer than 90% of the reachable days pass. Never edit the days to raise that number. The AI's answers are scripted, so this measures our code, not how well the real model follows the prompt.
 
 ## Servings
 

@@ -4,6 +4,10 @@ Newest first. Add a row for every new decision.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 25 Dec 2026 | When a day misses its macros, only the meals doing the most harm are written again (at most half the day), and every earlier version stays available; still 3 AI calls at most | Rewriting the whole day threw away good meals. On 47 made-up days, passes went from 31 to 42 of the 43 that can reach their target |
+| 25 Dec 2026 | A whole recipe may be scaled 0.4×–2.5× (was 0.5×–1.5×); each ingredient has a sensible maximum per serving, and garlic, herbs, spices and sauces move at most 20% | Most failures were good recipes written a bit too small. Scaling keeps the recipe's proportions, and the portion limits stop silly amounts |
+| 25 Dec 2026 | Oil and butter may move 0.5×–2×, up to 20 g a serving | They are the main way to fix a lean day, which is how the first real failure happened |
+| 25 Dec 2026 | Ingredients that can't reach the target in any amounts are refused before the AI is called, without using up one of the day's 10 tries | Saves a minute and money, and tells the user what to buy. Checked against an exact solver on 1,500 random pantries: it never refused one that could work |
 | 22 Dec 2026 | Packaged products and barcode scanning moved from V3 into the MVP | Nick's call: finding your own groceries makes the pantry much easier to use |
 | 22 Dec 2026 | Australian products are imported from Open Food Facts' daily export into `foods` (about 65,000), not looked up live | Their API bans search-as-you-type; our own copy is fast and works when their site is down. New products need a re-import |
 | 22 Dec 2026 | A packaged product with no readable ingredient list is never offered to someone with an exclusion | Exclusions are blocks (rule 8), and only about 1 in 5 products has a list. The plain food is the way round it |

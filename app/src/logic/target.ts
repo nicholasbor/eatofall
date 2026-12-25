@@ -5,7 +5,7 @@
 // target, or { ok: false, errors } with the reasons it was blocked. The
 // screen checks `result.ok` and TypeScript then knows which fields exist.
 
-import { type BodyMetrics, calcSafeRange, type SafeRange } from './energy.ts';
+import { type BodyMetrics, calcSafeRange, isUnderweight, minHealthyWeightKg, type SafeRange } from './energy.ts';
 
 export type GoalType = 'lose_fat' | 'recomposition' | 'maintenance';
 
@@ -37,6 +37,8 @@ export interface TargetInput {
 export type TargetError =
   | { code: 'INVALID_METRICS'; field: 'age_years' | 'height_cm' | 'weight_kg' }
   | { code: 'UNDER_18' }
+  /** BMI is already under 18.5, and this goal eats below TDEE. */
+  | { code: 'UNDERWEIGHT' }
   | { code: 'GOAL_WEIGHT_MISSING' }
   | { code: 'GOAL_DATE_MISSING' }
   | { code: 'GOAL_WEIGHT_NOT_BELOW_CURRENT' }
@@ -68,13 +70,6 @@ export type TargetResult = TargetOk | { ok: false; errors: TargetError[] };
 
 export const KCAL_PER_KG_FAT = 7700;
 export const MIN_AGE_YEARS = 18;
-export const MIN_BMI = 18.5;
-
-/** Section 6, rule 2: the lowest goal weight with a BMI of 18.5. */
-export function minHealthyWeightKg(height_cm: number): number {
-  const h_m = height_cm / 100;
-  return MIN_BMI * h_m * h_m;
-}
 
 /** Whole days from `from` to `to` (negative if `to` is earlier). */
 export function daysBetween(from: IsoDate, to: IsoDate): number {
@@ -133,6 +128,9 @@ export function calcTarget(input: TargetInput): TargetResult {
       goal_max_kcal: range.ceiling_kcal,
     };
   }
+
+  // Section 6, rule 6: both other goals eat below TDEE
+  if (isUnderweight(metrics)) return { ok: false, errors: [{ code: 'UNDERWEIGHT' }] };
 
   if (goal.type === 'recomposition') {
     // Section 4: 5–15% below TDEE. Suggest the middle: 10% below.

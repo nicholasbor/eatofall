@@ -38,6 +38,8 @@ export function targetErrorMessage(error: TargetError, units: UnitSystem): strin
       }[error.field];
     case 'UNDER_18':
       return 'EATOFALL is for adults. The formulas and healthy ranges it uses are only valid from age 18.';
+    case 'UNDERWEIGHT':
+      return 'You’re below a healthy weight for your height, so eating less than you burn isn’t safe. Choose Maintenance instead.';
     case 'GOAL_WEIGHT_MISSING':
       return 'Add a goal weight.';
     case 'GOAL_DATE_MISSING':

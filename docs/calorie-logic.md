@@ -65,6 +65,7 @@ ceiling     = TDEE × 1.05   (recomposition and maintenance)
 3. If the required deficit is larger than the max deficit, the goal date is rejected and the app offers the earliest safe date: `(W_now − W_goal) × 7700 ÷ max deficit` days from today.
 4. A custom calorie target can only be saved if it is between the floor and the ceiling.
 5. A standing note: general guidance only; see a doctor if pregnant, breastfeeding or managing a medical condition.
+6. Someone whose BMI is already under 18.5 gets no deficit at all: the max deficit is 0, so no target (custom macros included) can be below TDEE, and Lose fat and Body recomposition are blocked. Maintenance is allowed.
 
 ## Worked example (use as a unit test)
 

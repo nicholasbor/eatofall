@@ -1,33 +1,40 @@
-// Macro fitting: nudges each ingredient's amount so the day's protein, fat and
-// carbs land closer to target, while every meal keeps its calorie share.
+// Macro fitting: nudges each ingredient's amount so the day's calories,
+// protein, fat and carbs land close to target.
 //
 // Scaling a whole meal (scaling.ts) fixes calories but can't change the mix:
 // a carb-heavy breakfast stays carb-heavy. Here every ingredient gets its own
-// multiplier m (1 = unchanged), kept between MIN_FACTOR and MAX_FACTOR so a
-// recipe still looks like itself. Salt, pepper and water are left alone.
+// amount, kept inside the limits in portions.ts so a recipe still looks like
+// itself. Salt, pepper and water are left alone.
 //
-// Which multipliers? The ones that make these numbers as close to 1 as possible:
-//   day protein / target protein, day fat / target fat, day carbs / target carbs,
-//   each meal's kcal / its slot's kcal (so meals keep roughly their size)
-// plus a very small pull towards m = 1, so nothing changes without a reason.
-// The aim is as close to 0% off as the limits and 5 g rounding allow; plan.ts
-// then refuses any day still more than 5% off.
-// That's a "least squares" problem (minimise the sum of squared misses). It is
-// solved by coordinate descent: take one ingredient at a time, find its best
-// multiplier with the others held still (a one-line formula, because the misses
-// are straight-line functions of m), clamp it to the limits, and sweep again
-// until nothing moves. Plain arithmetic, the same answer every time.
+// Two steps:
+// 1. fitMacros finds the best exact amounts. It wants these numbers as close
+//    to 1 as possible: the day's kcal, protein, fat and carbs ÷ their targets,
+//    and (counting much less) each meal's kcal ÷ its slot's kcal. That's a
+//    "least squares" problem (minimise the sum of squared misses), solved by
+//    coordinate descent: take one ingredient at a time, find its best amount
+//    with the others held still (a one-line formula, because the misses are
+//    straight-line functions of it), clamp it to its limits, and sweep again
+//    until nothing moves.
+// 2. roundDay rounds to amounts you'd measure (5 g steps, whole eggs), then
+//    moves one or two ingredients at a time by one step while that brings the
+//    day closer. Rounding alone could push a good day outside ±5%.
+//
+// Plain arithmetic: the same input always gives the same answer.
 
-import { nutritionOf } from "./nutrition.ts";
+import { addMacros, nutritionOf, ZERO } from "./nutrition.ts";
+import { foodKind, portionLimits } from "./portions.ts";
+import { roundGrams } from "./scaling.ts";
 import type { Food, Macros } from "./types.ts";
 
-export const MIN_FACTOR = 0.5;
-export const MAX_FACTOR = 1.5;
-/** How much a meal's calories matter compared with one macro (fitDay fixes the day's calories after). */
-const MEAL_KCAL_WEIGHT = 1;
+/** How much each meal's size matters compared with one of the day's numbers. */
+const MEAL_KCAL_WEIGHT = 0.1;
 /** The pull towards leaving an ingredient unchanged. */
 const STAY_WEIGHT = 0.001;
 const SWEEPS = 200;
+/** The most one-step moves roundDay makes; days settle after a handful. */
+const MAX_MOVES = 60;
+
+const DAY_KEYS: (keyof Macros)[] = ["kcal", "protein_g", "fat_g", "carbs_g"];
 
 export interface FitItem {
   food: Food;
@@ -43,89 +50,169 @@ export interface FitMeal<T extends FitItem> {
   fixed: (item: T) => boolean;
 }
 
-/** One number we want to equal 1: a sum of (coefficient × multiplier) + a constant. */
-interface Row {
-  weight: number;
-  /** coefficient for each free ingredient (by index), 0 when it doesn't count */
-  coef: number[];
-  /** the part that doesn't depend on any multiplier (fixed ingredients) */
-  constant: number;
+/** One ingredient the fit may change, with the limits on its amount. */
+interface Free {
+  meal: number;
+  item: number;
+  food: Food;
+  servings: number;
+  start_g: number;
+  min_g: number;
+  max_g: number;
+}
+
+/** Every ingredient the fit may change, across the whole day. */
+function freeItems<T extends FitItem>(meals: FitMeal<T>[]): Free[] {
+  return meals.flatMap((m, meal) =>
+    m.items.flatMap((it, item) => {
+      if (m.fixed(it)) return [];
+      const limits = portionLimits(it.food, m.kcal);
+      const cap = limits.max_g * m.servings;
+      const max_g = Math.min(it.grams * limits.max_factor, cap);
+      const min_g = Math.min(it.grams * limits.min_factor, cap);
+      return [{ meal, item, food: it.food, servings: m.servings, start_g: it.grams, min_g, max_g }];
+    })
+  );
+}
+
+/** The day's nutrition per person, and each meal's calories. */
+function dayOf<T extends FitItem>(meals: FitMeal<T>[]): { total: Macros; mealKcal: number[] } {
+  let total = ZERO;
+  const mealKcal = meals.map((m) => {
+    const sum = m.items.reduce((s, i) => addMacros(s, nutritionOf(i.food, i.grams / m.servings)), ZERO);
+    total = addMacros(total, sum);
+    return sum.kcal;
+  });
+  return { total, mealKcal };
+}
+
+/** Too much salt or pepper is the one thing changed about a fixed ingredient. */
+function capSeasoning<T extends FitItem>(m: FitMeal<T>, item: T): T {
+  if (!m.fixed(item) || foodKind(item.food) !== "seasoning") return { ...item };
+  return { ...item, grams: Math.min(item.grams, portionLimits(item.food, m.kcal).max_g * m.servings) };
 }
 
 /**
  * Returns the meals with new gram amounts (not yet rounded).
  * Days with a macro target of 0 ignore that macro.
  */
-export function fitMacros<T extends FitItem>(meals: FitMeal<T>[], day: Macros): T[][] {
-  // Every free ingredient across the day gets an index
-  const free: { meal: number; item: number }[] = [];
-  meals.forEach((m, mi) => m.items.forEach((it, ii) => !m.fixed(it) && free.push({ meal: mi, item: ii })));
+export function fitMacros<T extends FitItem>(input: FitMeal<T>[], day: Macros): T[][] {
+  const meals = input.map((m) => ({ ...m, items: m.items.map((i) => capSeasoning(m, i)) }));
+  const free = freeItems(meals);
   if (free.length === 0) return meals.map((m) => m.items);
 
-  // Nutrition per serving of each item at its current amount
-  const per = meals.map((m) => m.items.map((it) => scaleBy(nutritionOf(it.food, it.grams), 1 / m.servings)));
+  // Each row is one number we want to equal 1. `coef[j]` is what 1 g of
+  // ingredient j adds to it, and `value` is where the row stands now.
+  const now = dayOf(meals);
+  const perGram = free.map((f) => nutritionOf(f.food, 1 / f.servings));
+  const rows = [
+    ...DAY_KEYS.filter((key) => day[key] > 0).map((key) => ({
+      weight: 1,
+      coef: perGram.map((n) => n[key] / day[key]),
+      value: now.total[key] / day[key],
+    })),
+    ...meals.flatMap((m, mi) =>
+      m.kcal <= 0 ? [] : [{
+        weight: MEAL_KCAL_WEIGHT,
+        coef: perGram.map((n, j) => (free[j].meal === mi ? n.kcal / m.kcal : 0)),
+        value: now.mealKcal[mi] / m.kcal,
+      }]
+    ),
+  ];
 
-  const rows: Row[] = [];
-  const macroKeys: (keyof Macros)[] = ["protein_g", "fat_g", "carbs_g"];
-  for (const key of macroKeys) {
-    if (day[key] <= 0) continue;
-    rows.push(buildRow(1, (mi, ii) => per[mi][ii][key] / day[key], meals, free));
-  }
-  meals.forEach((m, target) => {
-    if (m.kcal <= 0) return;
-    rows.push(buildRow(MEAL_KCAL_WEIGHT, (mi, ii) => (mi === target ? per[mi][ii].kcal / m.kcal : 0), meals, free));
-  });
-
-  // Coordinate descent on the weighted squared misses
-  const m = free.map(() => 1);
-  // Each row's current value, kept up to date as multipliers change
-  const value = rows.map((r) => r.constant + r.coef.reduce((s, c, j) => s + c * m[j], 0));
+  const grams = free.map((f) => f.start_g);
   for (let sweep = 0; sweep < SWEEPS; sweep++) {
     let moved = 0;
-    for (let j = 0; j < free.length; j++) {
-      let num = STAY_WEIGHT; // pull towards 1
-      let den = STAY_WEIGHT;
-      rows.forEach((r, k) => {
+    free.forEach((f, j) => {
+      const stay = STAY_WEIGHT / (f.start_g * f.start_g);
+      let num = stay * f.start_g; // the pull towards the recipe's own amount
+      let den = stay;
+      for (const r of rows) {
         const c = r.coef[j];
-        if (c === 0) return;
-        const others = value[k] - c * m[j]; // this row without ingredient j
+        if (c === 0) continue;
+        const others = r.value - c * grams[j]; // this row without ingredient j
         num += r.weight * c * (1 - others);
         den += r.weight * c * c;
-      });
-      const best = Math.min(MAX_FACTOR, Math.max(MIN_FACTOR, num / den));
-      const delta = best - m[j];
-      if (delta !== 0) {
-        rows.forEach((r, k) => (value[k] += r.coef[j] * delta));
-        m[j] = best;
-        moved = Math.max(moved, Math.abs(delta));
       }
-    }
+      const best = Math.min(f.max_g, Math.max(f.min_g, num / den));
+      const delta = best - grams[j];
+      if (delta === 0) return;
+      for (const r of rows) r.value += r.coef[j] * delta;
+      grams[j] = best;
+      moved = Math.max(moved, Math.abs(delta) / f.start_g);
+    });
     if (moved < 1e-6) break;
   }
 
-  // Apply the multipliers
-  const result = meals.map((meal) => meal.items.map((it) => ({ ...it })));
-  free.forEach((f, j) => (result[f.meal][f.item].grams = meals[f.meal].items[f.item].grams * m[j]));
+  const result = meals.map((m) => m.items.map((i) => ({ ...i })));
+  free.forEach((f, j) => (result[f.meal][f.item].grams = grams[j]));
   return result;
 }
 
-function scaleBy(n: Macros, f: number): Macros {
-  return { kcal: n.kcal * f, protein_g: n.protein_g * f, fat_g: n.fat_g * f, carbs_g: n.carbs_g * f };
+/** The next measurable amount up or down: 5 g, 1 g under 10 g, or one egg. */
+function step(food: Food, grams: number, up: boolean): number {
+  if (food.each_g && food.food_groups.includes("egg")) return grams + (up ? food.each_g : -food.each_g);
+  if (up) return grams < 10 ? grams + 1 : grams + 5;
+  return grams <= 10 ? grams - 1 : grams - 5;
 }
 
-/** Builds one row: free ingredients get coefficients, fixed ones go into the constant. */
-function buildRow<T extends FitItem>(
-  weight: number,
-  share: (meal: number, item: number) => number,
-  meals: FitMeal<T>[],
-  free: { meal: number; item: number }[],
-): Row {
-  const coef = free.map((f) => share(f.meal, f.item));
-  let constant = 0;
-  meals.forEach((m, mi) =>
-    m.items.forEach((it, ii) => {
-      if (m.fixed(it)) constant += share(mi, ii);
-    })
-  );
-  return { weight, coef, constant };
+/**
+ * Rounds a fitted day, then improves it one step at a time. `original` holds
+ * the meals before the fit: the limits are measured from the recipe's amounts.
+ */
+export function roundDay<T extends FitItem>(fitted: T[][], original: FitMeal<T>[], day: Macros): T[][] {
+  const items = fitted.map((meal) => meal.map((i) => ({ ...i, grams: roundGrams(i.food, i.grams) })));
+  const free = freeItems(original);
+  const { total, mealKcal } = dayOf(original.map((m, mi) => ({ ...m, items: items[mi] })));
+
+  /** Lower is better: squared misses, with anything near the 5% limit counting far more. */
+  const badness = (t: Macros, kcals: number[]) => {
+    let sum = 0;
+    for (const key of DAY_KEYS) {
+      if (day[key] <= 0) continue;
+      const miss = Math.abs(t[key] / day[key] - 1);
+      sum += miss * miss + (miss > 0.045 ? 10 * (miss - 0.045) : 0);
+    }
+    original.forEach((m, i) => (sum += m.kcal > 0 ? 0.01 * (kcals[i] / m.kcal - 1) ** 2 : 0));
+    return sum;
+  };
+
+  // Every single step that stays inside the limits
+  const moves = () =>
+    free.flatMap((f) =>
+      [true, false].flatMap((up) => {
+        const from = items[f.meal][f.item].grams;
+        const to = step(f.food, from, up);
+        // Rounding may sit half a step outside the limits, as it does everywhere else
+        const slack = Math.abs(to - from) / 2;
+        if (to <= 0 || (up ? to > f.max_g + slack : to < f.min_g - slack)) return [];
+        return [{ f, to, change: nutritionOf(f.food, (to - from) / f.servings) }];
+      })
+    );
+
+  let current = badness(total, mealKcal);
+  for (let n = 0; n < MAX_MOVES; n++) {
+    const options = moves();
+    let best = { score: current - 1e-9, picks: [] as typeof options };
+    const consider = (picks: typeof options) => {
+      const t = picks.reduce((sum, p) => addMacros(sum, p.change), total);
+      const kcals = [...mealKcal];
+      for (const p of picks) kcals[p.f.meal] += p.change.kcal;
+      const score = badness(t, kcals);
+      if (score < best.score) best = { score, picks };
+    };
+    options.forEach((a) => consider([a]));
+    // A swap (one up, one down) only when no single step helps
+    if (best.picks.length === 0) {
+      options.forEach((a, i) => options.slice(i + 1).forEach((b) => a.f !== b.f && consider([a, b])));
+    }
+    if (best.picks.length === 0) break;
+    for (const p of best.picks) {
+      items[p.f.meal][p.f.item].grams = p.to;
+      Object.assign(total, addMacros(total, p.change));
+      mealKcal[p.f.meal] += p.change.kcal;
+    }
+    current = best.score;
+  }
+  return items;
 }

@@ -2,7 +2,7 @@
 // scripted stand-in for the AI. No network, no API key, no cost.
 //
 // See the pass rate and every failure with, from the generate-meals folder:
-//   deno run --allow-read tests/data/runDays.ts
+//   deno run tests/data/runDays.ts
 
 import { defaultMacros } from "../../../_shared/logic/macros.ts";
 import { generatePlan, type PlanDeps, type PlanInput, type PlanResult } from "../../plan.ts";
@@ -95,11 +95,15 @@ if (import.meta.main) {
     const outcome = result.ok
       ? `ok      ${Object.values(result.deviation).map((d) => `${(d * 100).toFixed(1)}%`).join(" ")}`
       : `FAILED  ${[result.message, ...result.problems].join(" | ")}`;
-    console.log(`${day.reachable === false ? "(can't be reached) " : ""}${day.name}: ${result.ai_calls} AI calls, ${outcome}`);
+    console.log(
+      `${day.reachable === false ? "(can't be reached) " : ""}${day.name}: ${result.ai_calls} AI calls, ${outcome}`,
+    );
   }
   const can = runs.filter((r) => r.day.reachable !== false);
   const passed = can.filter((r) => r.result.ok).length;
-  console.log(`\nPassed ${passed} of ${can.length} days that can reach the target (${Math.round((passed / can.length) * 100)}%)`);
+  console.log(
+    `\nPassed ${passed} of ${can.length} days that can reach the target (${Math.round((passed / can.length) * 100)}%)`,
+  );
   const calls = runs.reduce((sum, r) => sum + r.result.ai_calls, 0);
   console.log(`AI calls: ${calls} for ${runs.length} days`);
   const refused = runs.filter((r) => r.day.reachable === false && !r.result.ok).length;

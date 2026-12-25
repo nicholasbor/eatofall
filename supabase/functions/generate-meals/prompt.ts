@@ -3,7 +3,8 @@
 
 import { slotKey } from "./checks.ts";
 import type { Source } from "./request.ts";
-import type { Ingredient, Preferences, SlotTarget } from "./types.ts";
+import { foodKind } from "./portions.ts";
+import type { Food, Ingredient, Preferences, SlotTarget } from "./types.ts";
 
 export const SYSTEM_PROMPT = `You write simple, realistic home-cooking recipes for an Australian meal-planning app.
 
@@ -27,6 +28,26 @@ function guide(t: SlotTarget): string {
     `${Math.round(t.fat_g)} g fat, ${Math.round(t.carbs_g)} g carbs`;
 }
 
+/** Which foods on the list are good for what, so the AI doesn't have to guess. */
+const SOURCES: [string, (f: Food) => boolean][] = [
+  ["lean protein", (f) => 4 * f.protein_g_per_100g >= 0.6 * f.kcal_per_100g && f.protein_g_per_100g >= 10],
+  ["fat", (f) => 9 * f.fat_g_per_100g >= 0.7 * f.kcal_per_100g && f.fat_g_per_100g >= 10],
+  ["carbs", (f) => 4 * f.carbs_g_per_100g >= 0.6 * f.kcal_per_100g && f.carbs_g_per_100g >= 10],
+];
+/** Enough to choose from; the full list is above it. */
+const MAX_SOURCES = 12;
+
+function sourceLines(ingredients: Ingredient[]): string[] {
+  const foods = ingredients.filter((i) => !i.basic && !["seasoning", "sauce", "sweet"].includes(foodKind(i.food)));
+  return SOURCES.flatMap(([label, isSource]) => {
+    const names = foods.filter((i) => isSource(i.food)).map((i) => i.name);
+    // Spread the picks over the list, so "any" doesn't offer twelve kinds of meat
+    const every = Math.max(1, names.length / MAX_SOURCES);
+    const picks = names.filter((_, i) => Math.floor(i / every) !== Math.floor((i - 1) / every));
+    return picks.length > 0 ? [`- ${label}: ${picks.join(", ")}`] : [];
+  });
+}
+
 /**
  * The user message for one AI call.
  * `feedback` lists what was wrong last time, when this is the retry.
@@ -46,6 +67,9 @@ export function buildUserMessage(
 
   lines.push("", "Allowed ingredients:");
   for (const i of ingredients) lines.push(`- ${i.name}`);
+
+  const sources = sourceLines(ingredients);
+  if (sources.length > 0) lines.push("", "To reach the guides, these are good sources of:", ...sources);
 
   if (source === "any") {
     lines.push(

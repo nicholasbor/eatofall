@@ -118,6 +118,18 @@ describe('Today', () => {
     expect(screen.getByText('Banana porridge')).toBeTruthy();
   });
 
+  it('says what to add when the pantry can’t reach the target', async () => {
+    const message = 'Your pantry can’t reach today’s targets. Add a source of healthy fat, such as olive oil.';
+    const flags = [{ name: 'milk', reason: 'excluded' as const, detail: 'contains lactose' }];
+    mock.generateMeals.mockRejectedValue(new api.ApiError('pantry_short', message, [], flags));
+    await renderScreen(<TodayScreen />);
+    await fireEvent.press(await screen.findByText('Generate today’s meals'));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByText('Milk (contains lactose)')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Add food to your pantry'));
+    expect(router.navigate).toHaveBeenCalledWith('/pantry');
+  });
+
   it('sends you to the pantry first when it is empty', async () => {
     mock.getPantry.mockResolvedValue([]);
     await renderScreen(<TodayScreen />);

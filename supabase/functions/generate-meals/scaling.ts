@@ -1,12 +1,17 @@
 // Portion scaling (docs/recipe-generation.md, "Portion scaling"):
 // scale each meal by target ÷ calculated calories, round to sensible amounts,
-// and recalculate. A meal that would need more than 0.5×–1.5× is regenerated.
+// and recalculate. A meal that would need more than 0.4×–2.5× is regenerated.
 
 import { totalOf } from "./nutrition.ts";
 import type { Food, Macros } from "./types.ts";
 
-export const MIN_SCALE = 0.5;
-export const MAX_SCALE = 1.5;
+/**
+ * How far a whole recipe may be scaled. Every ingredient changes together, so
+ * the dish stays the same and only the plate gets bigger or smaller; the
+ * portion limits (portions.ts) stop any one ingredient getting silly.
+ */
+export const MIN_SCALE = 0.4;
+export const MAX_SCALE = 2.5;
 /** The day's calories must land within ±5% of the target (hard rule). */
 export const KCAL_TOLERANCE = 0.05;
 /** Protein, fat and carbs must each land within ±5% (hard: Nick's decision, 11 Dec 2026). */
@@ -64,28 +69,4 @@ export function scaleMeal<T extends ScaledItem>(items: T[], servings: number, ta
 /** True when the day's calories are within ±5% of the target. */
 export function kcalOnTarget(actual: Macros, target: Macros): boolean {
   return Math.abs(actual.kcal - target.kcal) <= KCAL_TOLERANCE * target.kcal;
-}
-
-/**
- * Fine-tunes a whole day after rounding. Rounding every ingredient can push
- * the day slightly off; this rescales all meals together a few times until
- * the day is within ±5%. Returns null if it can't get there.
- */
-export function fitDay<T extends ScaledItem>(
-  meals: { items: T[]; servings: number }[],
-  dayTarget: Macros,
-  maxRounds = 3,
-): { items: T[]; servings: number }[] | null {
-  const dayTotal = (ms: { items: T[]; servings: number }[]) =>
-    ms.reduce((sum, m) => sum + totalOf(m.items).kcal / m.servings, 0);
-
-  let current = meals;
-  for (let round = 0; round <= maxRounds; round++) {
-    const total = dayTotal(current);
-    if (Math.abs(total - dayTarget.kcal) <= KCAL_TOLERANCE * dayTarget.kcal) return current;
-    if (total <= 0 || round === maxRounds) break;
-    const factor = dayTarget.kcal / total;
-    current = current.map((m) => ({ ...m, items: scaleItems(m.items, factor) }));
-  }
-  return null;
 }

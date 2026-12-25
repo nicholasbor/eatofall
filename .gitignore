@@ -47,3 +47,9 @@ Thumbs.db
 
 # Impeccable engine binary (downloaded on first use)
 .claude/skills/impeccable/scripts/bin/
+
+# Taste Skill working files
+.taste-skill/
+
+# Python cache (skill scripts)
+__pycache__/
